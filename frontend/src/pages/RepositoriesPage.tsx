@@ -2,7 +2,12 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, FolderGit2, Github, Lock, Plus, Search, Trash2, X } from 'lucide-react';
 import { Button } from '../components/ui/Button';
-import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, Spinner, Switch } from '../components/ui/primitives';
+import { AnimatePresence, motion } from 'framer-motion';
+import { InteractiveCard } from '../components/fx/InteractiveCard';
+import { Magnetic } from '../components/fx/Magnetic';
+import { Stagger, StaggerItem } from '../components/fx/motion';
+import { dialogMotion, overlayMotion } from '../components/fx/variants';
+import { Badge, EmptyState, ErrorState, PageHeader, Skeleton, Spinner, Switch } from '../components/ui/primitives';
 import {
   useDisconnectRepository,
   useGitHubRepositories,
@@ -25,9 +30,11 @@ export default function RepositoriesPage() {
         title="Repositories"
         description="Repositories connected for automated AI pull request review."
         actions={
-          <Button icon={<Plus className="h-4 w-4" />} onClick={() => setImportOpen(true)}>
-            Connect repository
-          </Button>
+          <Magnetic>
+            <Button icon={<Plus className="h-4 w-4" />} onClick={() => setImportOpen(true)}>
+              Connect repository
+            </Button>
+          </Magnetic>
         }
       />
 
@@ -40,23 +47,29 @@ export default function RepositoriesPage() {
       ) : repos.isError ? (
         <ErrorState message={getErrorMessage(repos.error)} onRetry={() => repos.refetch()} />
       ) : repos.data!.length === 0 ? (
-        <Card>
+        <InteractiveCard>
           <EmptyState
             icon={<FolderGit2 className="h-5 w-5" />}
             title="No repositories connected"
             description="Connect a GitHub repository to start reviewing its pull requests."
-            action={<Button onClick={() => setImportOpen(true)}>Connect repository</Button>}
+            action={
+              <Magnetic>
+                <Button onClick={() => setImportOpen(true)}>Connect repository</Button>
+              </Magnetic>
+            }
           />
-        </Card>
+        </InteractiveCard>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Stagger className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {repos.data!.map((repo) => (
-            <RepositoryCard key={repo.id} repo={repo} />
+            <StaggerItem key={repo.id}>
+              <RepositoryCard repo={repo} />
+            </StaggerItem>
           ))}
-        </div>
+        </Stagger>
       )}
 
-      {importOpen && <ImportDialog onClose={() => setImportOpen(false)} />}
+      <AnimatePresence>{importOpen && <ImportDialog onClose={() => setImportOpen(false)} />}</AnimatePresence>
     </div>
   );
 }
@@ -71,10 +84,10 @@ function RepositoryCard({ repo }: { repo: Repository }) {
   };
 
   return (
-    <Card className="flex flex-col">
+    <InteractiveCard tilt={2} className="flex h-full flex-col">
       <div className="flex items-start justify-between gap-3 p-5">
         <div className="flex min-w-0 items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-muted">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-muted transition-all duration-300 group-hover/spot:border-primary/40 group-hover/spot:text-indigo-300">
             <FolderGit2 className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -121,12 +134,12 @@ function RepositoryCard({ repo }: { repo: Repository }) {
       <div className="mt-auto border-t border-border px-5 py-3">
         <Link
           to={`/pull-requests?repo=${repo.id}`}
-          className="inline-flex items-center gap-1 text-sm font-medium text-indigo-300 hover:text-indigo-200"
+          className="group/link inline-flex items-center gap-1 text-sm font-medium text-indigo-300 hover:text-indigo-200"
         >
-          View pull requests <ArrowRight className="h-3.5 w-3.5" />
+          View pull requests <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover/link:translate-x-1" />
         </Link>
       </div>
-    </Card>
+    </InteractiveCard>
   );
 }
 
@@ -144,12 +157,13 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
   }, [available.data, filter]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
-      <div
+    <motion.div {...overlayMotion} className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+      <motion.div
+        {...dialogMotion}
         role="dialog"
         aria-modal="true"
         aria-labelledby="import-title"
-        className="flex max-h-[85vh] w-full max-w-lg animate-slide-in flex-col rounded-t-xl border border-border bg-surface shadow-2xl sm:rounded-xl"
+        className="flex max-h-[85vh] w-full max-w-lg flex-col rounded-t-xl border border-border bg-surface shadow-2xl sm:rounded-xl"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.key === 'Escape' && onClose()}
       >
@@ -204,7 +218,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
               ) : (
                 <ul className="space-y-1">
                   {filtered.map((r) => (
-                    <li key={r.github_repo_id} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 hover:bg-surface-raised">
+                    <li key={r.github_repo_id} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-surface-raised">
                       <div className="min-w-0">
                         <p className="flex items-center gap-1.5 truncate text-sm text-foreground">
                           {r.is_private && <Lock className="h-3 w-3 shrink-0 text-muted" />}
@@ -243,7 +257,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
             </div>
           </>
         )}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { LogOut, Menu, Settings } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { popoverMotion } from '../fx/variants';
 import { useAuthStore } from '../../store/useAuthStore';
 import { authApi } from '../../services/queries';
 import { Avatar } from '../ui/primitives';
@@ -51,7 +53,7 @@ export function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
       <div className="relative" ref={menuRef}>
         <button
           onClick={() => setMenuOpen((o) => !o)}
-          className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 transition-colors hover:bg-surface-raised"
+          className="flex items-center gap-2.5 rounded-full py-1 pl-1 pr-3 ring-1 ring-transparent transition-all hover:bg-surface-raised hover:ring-border"
           aria-haspopup="menu"
           aria-expanded={menuOpen}
         >
@@ -59,8 +61,9 @@ export function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
           <span className="hidden max-w-[12rem] truncate text-sm text-foreground sm:block">{displayName}</span>
         </button>
 
+        <AnimatePresence>
         {menuOpen && (
-          <div role="menu" className="absolute right-0 mt-2 w-56 animate-slide-in overflow-hidden rounded-lg border border-border bg-surface-raised shadow-xl shadow-black/40">
+          <motion.div {...popoverMotion} style={{ transformOrigin: 'top right' }} role="menu" className="absolute right-0 mt-2 w-56 overflow-hidden rounded-lg border border-border bg-surface-raised shadow-xl shadow-black/40">
             <div className="border-b border-border px-3.5 py-3">
               <p className="truncate text-sm font-medium text-foreground">{displayName}</p>
               <p className="truncate text-xs text-muted">{user?.email}</p>
@@ -82,8 +85,9 @@ export function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
             >
               <LogOut className="h-4 w-4" /> Sign out
             </button>
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </div>
     </header>
   );

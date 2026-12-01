@@ -3,15 +3,26 @@ import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Too
 import { BarChart3, Clock, FolderGit2, GitPullRequest, Gauge, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '../components/ui/Button';
-import { Card, CardHeader, EmptyState, ErrorState, PageHeader, Skeleton } from '../components/ui/primitives';
+import { EmptyState, ErrorState, PageHeader, Skeleton, CardHeader } from '../components/ui/primitives';
+import { AnimatedNumber } from '../components/fx/AnimatedNumber';
+import { InteractiveCard } from '../components/fx/InteractiveCard';
+import { Magnetic } from '../components/fx/Magnetic';
+import { Stagger, StaggerItem } from '../components/fx/motion';
 import { useDashboard, useTrends } from '../services/queries';
-import { cn, formatScore, getErrorMessage, scoreTone } from '../lib/utils';
+import { cn, getErrorMessage, scoreTone } from '../lib/utils';
 
 const toneText = { success: 'text-emerald-300', warning: 'text-amber-300', danger: 'text-rose-300', neutral: 'text-foreground' };
+const toneIcon = {
+  success: 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/20',
+  warning: 'bg-amber-500/10 text-amber-300 ring-amber-500/20',
+  danger: 'bg-rose-500/10 text-rose-300 ring-rose-500/20',
+  neutral: 'bg-primary/10 text-indigo-300 ring-primary/20',
+};
 
-function StatCard({ label, value, suffix, hint, icon, tone = 'neutral', loading }: {
+function StatCard({ label, value, decimals = 0, suffix, hint, icon, tone = 'neutral', loading }: {
   label: string;
-  value: ReactNode;
+  value: number | null | undefined;
+  decimals?: number;
   suffix?: string;
   hint?: ReactNode;
   icon: ReactNode;
@@ -19,21 +30,25 @@ function StatCard({ label, value, suffix, hint, icon, tone = 'neutral', loading 
   loading?: boolean;
 }) {
   return (
-    <Card className="p-5">
-      <div className="flex items-center justify-between text-muted">
-        <span className="text-xs font-medium">{label}</span>
-        {icon}
-      </div>
-      {loading ? (
-        <Skeleton className="mt-3 h-8 w-20" />
-      ) : (
-        <p className={cn('mt-2 text-3xl font-semibold tabular-nums tracking-tight', toneText[tone])}>
-          {value}
-          {suffix && <span className="ml-1 text-sm font-normal text-muted">{suffix}</span>}
-        </p>
-      )}
-      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
-    </Card>
+    <StaggerItem>
+      <InteractiveCard tilt={6} className="h-full p-5">
+        <div className="flex items-center justify-between text-muted">
+          <span className="text-xs font-medium">{label}</span>
+          <span className={cn('flex h-8 w-8 items-center justify-center rounded-lg ring-1 ring-inset transition-transform duration-300 group-hover/spot:scale-110 group-hover/spot:-rotate-6', toneIcon[tone])}>
+            {icon}
+          </span>
+        </div>
+        {loading ? (
+          <Skeleton className="mt-3 h-8 w-20" />
+        ) : (
+          <p className={cn('mt-2 text-3xl font-semibold tracking-tight', toneText[tone])}>
+            {value == null ? '—' : <AnimatedNumber value={value} decimals={decimals} />}
+            {suffix && value != null && <span className="ml-1 text-sm font-normal text-muted">{suffix}</span>}
+          </p>
+        )}
+        {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
+      </InteractiveCard>
+    </StaggerItem>
   );
 }
 
@@ -59,12 +74,12 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <PageHeader title="Overview" description="Quality and security signals across your connected repositories." />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <Stagger className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Average quality score"
           icon={<Gauge className="h-4 w-4" />}
-          value={formatScore(m?.average_overall_score)}
-          suffix={m?.average_overall_score != null ? '/ 100' : undefined}
+          value={m?.average_overall_score}
+          suffix="/ 100"
           tone={scoreTone(m?.average_overall_score)}
           hint={`${m?.total_reviews ?? 0} completed reviews`}
           loading={dashboard.isLoading}
@@ -72,8 +87,8 @@ export default function DashboardPage() {
         <StatCard
           label="Average security score"
           icon={<ShieldCheck className="h-4 w-4" />}
-          value={formatScore(m?.average_security_score)}
-          suffix={m?.average_security_score != null ? '/ 100' : undefined}
+          value={m?.average_security_score}
+          suffix="/ 100"
           tone={scoreTone(m?.average_security_score)}
           hint="Static rules + AI analysis"
           loading={dashboard.isLoading}
@@ -90,6 +105,7 @@ export default function DashboardPage() {
           label="Estimated tech debt"
           icon={<Clock className="h-4 w-4" />}
           value={m?.total_technical_debt_hours ?? 0}
+          decimals={1}
           suffix="hrs"
           hint={
             <span className="flex items-center gap-3">
@@ -99,24 +115,26 @@ export default function DashboardPage() {
           }
           loading={dashboard.isLoading}
         />
-      </div>
+      </Stagger>
 
       {!dashboard.isLoading && !hasData ? (
-        <Card>
+        <InteractiveCard>
           <EmptyState
             icon={<BarChart3 className="h-5 w-5" />}
             title="No reviews yet"
             description="Connect a repository, sync its pull requests and run your first AI review to see trends here."
             action={
               <Link to={m?.total_repositories ? '/pull-requests' : '/repositories'}>
-                <Button>{m?.total_repositories ? 'Review a pull request' : 'Connect a repository'}</Button>
+                <Magnetic>
+                  <Button>{m?.total_repositories ? 'Review a pull request' : 'Connect a repository'}</Button>
+                </Magnetic>
               </Link>
             }
           />
-        </Card>
+        </InteractiveCard>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card>
+          <InteractiveCard>
             <CardHeader title="Quality & security trend" description="Daily average scores, last 30 days" />
             <div className="h-64 p-4">
               {trends.isLoading ? (
@@ -138,14 +156,14 @@ export default function DashboardPage() {
                     <XAxis dataKey="day" tickFormatter={formatDay} stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
                     <YAxis domain={[0, 100]} stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
                     <Tooltip {...tooltipStyle} labelFormatter={formatDay} />
-                    <Area type="monotone" dataKey="average_overall_score" name="Quality" stroke="#818cf8" fill="url(#q)" strokeWidth={2} connectNulls />
-                    <Area type="monotone" dataKey="average_security_score" name="Security" stroke="#34d399" fill="url(#s)" strokeWidth={2} connectNulls />
+                    <Area type="monotone" dataKey="average_overall_score" name="Quality" stroke="#818cf8" fill="url(#q)" strokeWidth={2} connectNulls animationDuration={1200} animationEasing="ease-out" />
+                    <Area type="monotone" dataKey="average_security_score" name="Security" stroke="#34d399" fill="url(#s)" strokeWidth={2} connectNulls animationDuration={1200} animationEasing="ease-out" />
                   </AreaChart>
                 </ResponsiveContainer>
               )}
             </div>
-          </Card>
-          <Card>
+          </InteractiveCard>
+          <InteractiveCard>
             <CardHeader title="Review activity" description="Completed reviews per day" />
             <div className="h-64 p-4">
               {trends.isLoading ? (
@@ -157,12 +175,12 @@ export default function DashboardPage() {
                     <XAxis dataKey="day" tickFormatter={formatDay} stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
                     <YAxis allowDecimals={false} stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
                     <Tooltip {...tooltipStyle} labelFormatter={formatDay} cursor={{ fill: 'hsl(217 25% 17% / 0.4)' }} />
-                    <Bar dataKey="reviews" name="Reviews" fill="#6366f1" radius={[4, 4, 0, 0]} maxBarSize={28} />
+                    <Bar dataKey="reviews" name="Reviews" fill="#6366f1" radius={[4, 4, 0, 0]} maxBarSize={28} animationDuration={900} />
                   </BarChart>
                 </ResponsiveContainer>
               )}
             </div>
-          </Card>
+          </InteractiveCard>
         </div>
       )}
     </div>

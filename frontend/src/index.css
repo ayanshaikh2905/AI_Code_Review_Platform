@@ -74,3 +74,129 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ------------------------------------------------------------------------------------------
+ * Motion & pointer effects. Everything here is disabled for prefers-reduced-motion (see bottom).
+ * ---------------------------------------------------------------------------------------- */
+
+/* Spotlight card: a glow and a brighter border ring follow --spot-x/--spot-y (set from JS). */
+.spotlight::before,
+.spotlight::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+.spotlight::before {
+  z-index: -1;
+  background: radial-gradient(420px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(99, 102, 241, 0.12), transparent 45%);
+}
+.spotlight::after {
+  padding: 1px;
+  background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(129, 140, 248, 0.65), transparent 60%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+.spotlight:hover::before,
+.spotlight:hover::after {
+  opacity: 1;
+}
+
+/* Shimmer skeleton */
+.shimmer {
+  position: relative;
+  overflow: hidden;
+}
+.shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgba(148, 163, 184, 0.08), transparent);
+  animation: shimmer 1.6s infinite;
+}
+@keyframes shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Aurora blobs */
+.aurora-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(90px);
+  animation: aurora-drift 18s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.animation-delay-2 {
+  animation-delay: -6s;
+}
+.animation-delay-4 {
+  animation-delay: -12s;
+}
+@keyframes aurora-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(8%, 6%, 0) scale(1.12);
+  }
+  100% {
+    transform: translate3d(-6%, 10%, 0) scale(0.95);
+  }
+}
+
+/* Dot grid; the bright layer is masked to a circle around the cursor. */
+.dot-grid {
+  background-image: radial-gradient(rgba(148, 163, 184, 0.35) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.dot-grid-bright {
+  background-image: radial-gradient(rgba(165, 180, 252, 0.95) 1.2px, transparent 1.2px);
+  -webkit-mask-image: radial-gradient(180px circle at var(--mx) var(--my), #000 0%, transparent 100%);
+  mask-image: radial-gradient(180px circle at var(--mx) var(--my), #000 0%, transparent 100%);
+}
+
+/* Logo sheen sweep */
+.logo-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.logo-sheen::after {
+  content: '';
+  position: absolute;
+  inset: -50%;
+  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.45) 50%, transparent 60%);
+  transform: translateX(-100%);
+  animation: sheen 5s ease-in-out infinite;
+}
+@keyframes sheen {
+  0%,
+  70% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Gradient text used on hero headings */
+.text-gradient {
+  background: linear-gradient(120deg, #e0e7ff 0%, #a5b4fc 45%, #c4b5fd 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aurora-blob,
+  .shimmer::after,
+  .logo-sheen::after {
+    animation: none !important;
+  }
+}

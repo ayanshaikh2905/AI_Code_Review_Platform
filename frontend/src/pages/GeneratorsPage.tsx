@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { Check, Copy, FileText, FlaskConical, Sparkles } from 'lucide-react';
 import { Button } from '../components/ui/Button';
-import { Badge, Card, CardHeader, PageHeader } from '../components/ui/primitives';
+import { AnimatePresence, motion } from 'framer-motion';
+import { InteractiveCard } from '../components/fx/InteractiveCard';
+import { Magnetic } from '../components/fx/Magnetic';
+import { Badge, CardHeader, PageHeader } from '../components/ui/primitives';
 import { useGenerateDocs, useGenerateTests } from '../services/queries';
 import type { DocType, Language, TestFramework } from '../services/types';
 import { cn } from '../lib/utils';
@@ -83,11 +86,18 @@ export default function GeneratorsPage() {
                 aria-selected={mode === key}
                 onClick={() => setMode(key)}
                 className={cn(
-                  'flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                  mode === key ? 'bg-surface-raised text-foreground shadow-sm' : 'text-muted hover:text-foreground',
+                  'relative flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                  mode === key ? 'text-foreground' : 'text-muted hover:text-foreground',
                 )}
               >
-                <Icon className="h-4 w-4" /> {label}
+                {mode === key && (
+                  <motion.span
+                    layoutId="generator-tab-pill"
+                    className="absolute inset-0 rounded-md bg-surface-raised shadow-sm ring-1 ring-inset ring-border"
+                    transition={{ type: 'spring', stiffness: 460, damping: 36 }}
+                  />
+                )}
+                <Icon className="relative h-4 w-4" /> <span className="relative">{label}</span>
               </button>
             ))}
           </div>
@@ -95,7 +105,7 @@ export default function GeneratorsPage() {
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card className="flex flex-col">
+        <InteractiveCard className="flex flex-col">
           <CardHeader title="Source code" description="Paste a function, class or module" />
           <div className="flex flex-1 flex-col gap-4 p-5">
             <div className="grid grid-cols-2 gap-3">
@@ -154,13 +164,15 @@ export default function GeneratorsPage() {
                 {code.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}
               </p>
             </div>
-            <Button size="lg" icon={<Sparkles className="h-4 w-4" />} loading={active.isPending} disabled={!code.trim()} onClick={generate}>
-              {mode === 'tests' ? 'Generate tests' : 'Generate documentation'}
-            </Button>
+            <Magnetic className="flex w-full" strength={0.1} radius={50}>
+              <Button size="lg" className="w-full" icon={<Sparkles className="h-4 w-4" />} loading={active.isPending} disabled={!code.trim()} onClick={generate}>
+                {mode === 'tests' ? 'Generate tests' : 'Generate documentation'}
+              </Button>
+            </Magnetic>
           </div>
-        </Card>
+        </InteractiveCard>
 
-        <Card className="flex flex-col">
+        <InteractiveCard className="flex flex-col">
           <CardHeader
             title="Result"
             description={active.isPending ? 'Generating — local models can take a minute…' : 'Review generated code before committing it'}
@@ -175,24 +187,33 @@ export default function GeneratorsPage() {
           <div className="flex flex-1 flex-col gap-3 p-5">
             {mode === 'tests' && !!tests.data?.edge_cases_covered.length && (
               <div className="flex flex-wrap gap-1.5">
-                {tests.data.edge_cases_covered.map((e) => (
-                  <Badge key={e} tone="primary" className="normal-case">
-                    {e}
-                  </Badge>
+                {tests.data.edge_cases_covered.map((e, i) => (
+                  <motion.span key={e} initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.06, type: 'spring', stiffness: 400, damping: 24 }}>
+                    <Badge tone="primary" className="normal-case">
+                      {e}
+                    </Badge>
+                  </motion.span>
                 ))}
               </div>
             )}
-            <pre
+            <AnimatePresence mode="wait" initial={false}>
+            <motion.pre
+              key={output ? `out-${output.length}` : active.isPending ? 'pending' : 'empty'}
+              initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.35 }}
               className={cn(
                 'min-h-[18rem] flex-1 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-background p-4 font-mono text-xs leading-relaxed',
                 output ? 'text-slate-200' : 'text-muted',
-                active.isPending && 'animate-pulse',
+                active.isPending && 'shimmer',
               )}
             >
-              {output || 'Output will appear here.'}
-            </pre>
+              {output || (active.isPending ? 'Thinking…' : 'Output will appear here.')}
+            </motion.pre>
+            </AnimatePresence>
           </div>
-        </Card>
+        </InteractiveCard>
       </div>
     </div>
   );

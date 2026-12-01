@@ -1,7 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Cpu, Github, User, Webhook } from 'lucide-react';
 import { Button } from '../components/ui/Button';
-import { Badge, Card, CardHeader, PageHeader, Skeleton } from '../components/ui/primitives';
+import { InteractiveCard } from '../components/fx/InteractiveCard';
+import { Stagger, StaggerItem } from '../components/fx/motion';
+import { Badge, CardHeader, PageHeader, Skeleton } from '../components/ui/primitives';
 import { useDisconnectGitHub, useMe, useSystemInfo, useUpdateProfile } from '../services/queries';
 import { useAuthStore } from '../store/useAuthStore';
 import { toast } from '../store/useToastStore';
@@ -49,10 +51,11 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="max-w-3xl space-y-6">
+    <Stagger className="max-w-3xl space-y-6">
       <PageHeader title="Settings" description="Your profile, GitHub connection and the server's AI configuration." />
 
-      <Card>
+      <StaggerItem>
+      <InteractiveCard>
         <CardHeader title={<span className="flex items-center gap-2"><User className="h-4 w-4 text-muted" /> Profile</span>} />
         {me.isLoading ? (
           <div className="p-5"><Skeleton className="h-20" /></div>
@@ -75,9 +78,11 @@ export default function SettingsPage() {
             </div>
           </form>
         )}
-      </Card>
+      </InteractiveCard>
+      </StaggerItem>
 
-      <Card>
+      <StaggerItem>
+      <InteractiveCard>
         <CardHeader
           title={<span className="flex items-center gap-2"><Github className="h-4 w-4 text-muted" /> GitHub</span>}
           description="Required to list repositories, read diffs and post review comments."
@@ -114,9 +119,11 @@ export default function SettingsPage() {
             <code className="font-mono">GITHUB_CLIENT_SECRET</code> in the backend environment.
           </p>
         )}
-      </Card>
+      </InteractiveCard>
+      </StaggerItem>
 
-      <Card>
+      <StaggerItem>
+      <InteractiveCard>
         <CardHeader
           title={<span className="flex items-center gap-2"><Cpu className="h-4 w-4 text-muted" /> AI engine & integrations</span>}
           description="Configured by the server administrator through environment variables."
@@ -138,7 +145,8 @@ export default function SettingsPage() {
             </>
           ) : null}
         </div>
-      </Card>
-    </div>
+      </InteractiveCard>
+      </StaggerItem>
+    </Stagger>
   );
 }

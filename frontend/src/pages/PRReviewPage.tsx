@@ -2,28 +2,20 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AlertTriangle, ArrowLeft, ExternalLink, GitBranch, Inbox, ListChecks, RotateCw, Sparkles } from 'lucide-react';
 import { Button } from '../components/ui/Button';
-import { Alert, Card, CardHeader, EmptyState, ErrorState, Skeleton, Spinner } from '../components/ui/primitives';
+import { motion } from 'framer-motion';
+import { InteractiveCard } from '../components/fx/InteractiveCard';
+import { Magnetic } from '../components/fx/Magnetic';
+import { ScoreRing } from '../components/fx/ScoreRing';
+import { Stagger, StaggerItem } from '../components/fx/motion';
+import { Alert, CardHeader, EmptyState, ErrorState, Skeleton, Spinner } from '../components/ui/primitives';
 import { DiffViewer } from '../components/diff/DiffViewer';
 import { CommentCard } from '../components/review/CommentCard';
 import { PRStateBadge, ReviewStatusBadge, RiskBadge } from '../components/review/badges';
 import { usePRReviews, usePullRequest, useTriggerReview } from '../services/queries';
 import type { Review, Severity } from '../services/types';
-import { cn, formatRelativeTime, formatScore, getErrorMessage, scoreTone, shortSha } from '../lib/utils';
+import { cn, formatRelativeTime, getErrorMessage, shortSha } from '../lib/utils';
 
 const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
-const toneText = { success: 'text-emerald-300', warning: 'text-amber-300', danger: 'text-rose-300', neutral: 'text-muted' };
-
-function ScoreTile({ label, score }: { label: string; score: number | null | undefined }) {
-  return (
-    <div className="rounded-lg border border-border bg-background/50 p-4">
-      <p className="text-xs text-muted">{label}</p>
-      <p className={cn('mt-1 text-2xl font-semibold tabular-nums', toneText[scoreTone(score)])}>
-        {formatScore(score)}
-        {score != null && <span className="ml-1 text-xs font-normal text-muted">/ 100</span>}
-      </p>
-    </div>
-  );
-}
 
 export default function PRReviewPage() {
   const { prId = '' } = useParams<{ prId: string }>();
@@ -88,14 +80,16 @@ export default function PRReviewPage() {
                 )}
               </div>
             </div>
-            <Button
-              onClick={runReview}
-              loading={trigger.isPending}
-              disabled={isRunning}
-              icon={latest ? <RotateCw className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
-            >
-              {isRunning ? 'Review running…' : latest ? 'Re-run review' : 'Run AI review'}
-            </Button>
+            <Magnetic>
+              <Button
+                onClick={runReview}
+                loading={trigger.isPending}
+                disabled={isRunning}
+                icon={latest ? <RotateCw className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+              >
+                {isRunning ? 'Review running…' : latest ? 'Re-run review' : 'Run AI review'}
+              </Button>
+            </Magnetic>
           </div>
         )
       )}
@@ -104,33 +98,41 @@ export default function PRReviewPage() {
       {reviews.isLoading ? (
         <Skeleton className="h-48" />
       ) : !latest ? (
-        <Card>
+        <InteractiveCard>
           <EmptyState
             icon={<Sparkles className="h-5 w-5" />}
             title="Not reviewed yet"
             description="Run an AI review to get quality scores, security findings and inline suggestions for this pull request."
             action={
-              <Button onClick={runReview} loading={trigger.isPending}>
-                Run AI review
-              </Button>
+              <Magnetic>
+                <Button onClick={runReview} loading={trigger.isPending} icon={<Sparkles className="h-4 w-4" />}>
+                  Run AI review
+                </Button>
+              </Magnetic>
             }
           />
-        </Card>
+        </InteractiveCard>
       ) : isRunning ? (
-        <Card className="flex items-center gap-4 p-6">
+        <InteractiveCard className="relative flex items-center gap-4 overflow-hidden p-6">
+          <motion.span
+            aria-hidden
+            className="pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-indigo-500/15 to-transparent"
+            animate={{ x: ['-100%', '300%'] }}
+            transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+          />
           <Spinner className="h-6 w-6 text-indigo-300" />
           <div>
             <p className="text-sm font-medium text-foreground">{latest.status === 'pending' ? 'Review queued' : 'Reviewing changes…'}</p>
             <p className="text-sm text-muted">Fetching the diff, scanning for vulnerabilities and asking the AI reviewer. This page updates automatically.</p>
           </div>
-        </Card>
+        </InteractiveCard>
       ) : latest.status === 'failed' ? (
         <Alert>
           <p className="font-medium">The last review failed</p>
           <p className="mt-0.5 opacity-90">{latest.error_message || 'Unknown error'}</p>
         </Alert>
       ) : (
-        <Card>
+        <InteractiveCard>
           <CardHeader
             title={
               <span className="flex flex-wrap items-center gap-2">
@@ -150,11 +152,11 @@ export default function PRReviewPage() {
             {stale && (
               <Alert tone="warning">New commits were pushed since this review. Re-run the review to analyse the latest changes.</Alert>
             )}
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <ScoreTile label="Overall" score={latest.overall_score} />
-              <ScoreTile label="Security" score={latest.security_score} />
-              <ScoreTile label="Performance" score={latest.performance_score} />
-              <ScoreTile label="Maintainability" score={latest.maintainability_score} />
+            <div className="grid grid-cols-2 gap-6 rounded-lg border border-border bg-background/40 py-5 sm:grid-cols-4">
+              <ScoreRing label="Overall" score={latest.overall_score} />
+              <ScoreRing label="Security" score={latest.security_score} />
+              <ScoreRing label="Performance" score={latest.performance_score} />
+              <ScoreRing label="Maintainability" score={latest.maintainability_score} />
             </div>
             {latest.executive_summary && <p className="text-sm leading-relaxed text-slate-300">{latest.executive_summary}</p>}
             {!!latest.breaking_changes?.length && (
@@ -170,7 +172,7 @@ export default function PRReviewPage() {
               </div>
             )}
           </div>
-        </Card>
+        </InteractiveCard>
       )}
 
       {/* Findings / diff */}
@@ -188,28 +190,38 @@ export default function PRReviewPage() {
               aria-selected={tab === key}
               onClick={() => setTab(key)}
               className={cn(
-                '-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors',
-                tab === key ? 'border-primary text-foreground' : 'border-transparent text-muted hover:text-foreground',
+                'relative -mb-px flex items-center gap-2 px-3 py-2 text-sm font-medium transition-colors',
+                tab === key ? 'text-foreground' : 'text-muted hover:text-foreground',
               )}
             >
               <Icon className="h-4 w-4" /> {label}
+              {tab === key && (
+                <motion.span
+                  layoutId="review-tab-underline"
+                  className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-primary shadow-[0_0_12px] shadow-primary/60"
+                  transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                />
+              )}
             </button>
           ))}
         </div>
 
+        <motion.div key={tab} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.25 }}>
         {tab === 'findings' ? (
           latest?.status !== 'completed' ? (
             <p className="py-8 text-center text-sm text-muted">Findings appear here once a review completes.</p>
           ) : sortedComments.length === 0 ? (
-            <Card>
+            <InteractiveCard>
               <EmptyState icon={<Inbox className="h-5 w-5" />} title="No issues found" description="The reviewer didn't flag anything in this change." />
-            </Card>
+            </InteractiveCard>
           ) : (
-            <div className="space-y-3">
+            <Stagger key={latest.id} className="space-y-3">
               {sortedComments.map((c) => (
-                <CommentCard key={c.id} comment={c} />
+                <StaggerItem key={c.id}>
+                  <CommentCard comment={c} />
+                </StaggerItem>
               ))}
-            </div>
+            </Stagger>
           )
         ) : pr.isLoading ? (
           <Skeleton className="h-64" />
@@ -218,6 +230,7 @@ export default function PRReviewPage() {
         ) : (
           <Alert tone="warning">{pr.data?.diff_error || 'The diff is unavailable.'}</Alert>
         )}
+        </motion.div>
       </div>
     </div>
   );

@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, FileCode2, MessageSquareWarning } from 'lucide-react';
+import { ChevronRight, FileCode2, MessageSquareWarning } from 'lucide-react';
 import { parseUnifiedDiff, type DiffFile, type DiffLine } from '../../lib/diff';
 import { cn } from '../../lib/utils';
 import type { ReviewComment } from '../../services/types';
@@ -51,7 +51,7 @@ function DiffFileView({ file, comments }: { file: DiffFile; comments?: Map<numbe
         className="flex w-full items-center gap-2 border-b border-border bg-surface px-3 py-2 text-left hover:bg-surface-raised"
         aria-expanded={open}
       >
-        {open ? <ChevronDown className="h-4 w-4 text-muted" /> : <ChevronRight className="h-4 w-4 text-muted" />}
+        <ChevronRight className={cn('h-4 w-4 text-muted transition-transform duration-200', open && 'rotate-90')} />
         <FileCode2 className="h-4 w-4 shrink-0 text-muted" />
         <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{file.path}</span>
         {commentCount > 0 && (

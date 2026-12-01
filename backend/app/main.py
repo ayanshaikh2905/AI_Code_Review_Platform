@@ -113,7 +113,7 @@ def mount_frontend(app: FastAPI, static_root: Path) -> None:
         logger.warning("static_dir_missing_index", path=str(static_root))
         return
 
-    @app.get("/{full_path:path}", include_in_schema=False)
+    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     async def spa(full_path: str):
         if full_path.startswith("api/"):
             return JSONResponse(status_code=status.HTTP_404_NOT_FOUND, content={"detail": "Not Found"})

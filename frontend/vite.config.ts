@@ -29,6 +29,7 @@ export default defineConfig({
           react: ['react', 'react-dom', 'react-router-dom'],
           query: ['@tanstack/react-query', 'axios', 'zustand'],
           charts: ['recharts'],
+          motion: ['framer-motion'],
         },
       },
     },

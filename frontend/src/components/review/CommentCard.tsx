@@ -6,7 +6,7 @@ import { CategoryBadge, SeverityBadge } from './badges';
 
 export function CommentCard({ comment, compact = false }: { comment: ReviewComment; compact?: boolean }) {
   return (
-    <article className={cn('rounded-lg border border-border bg-surface p-3.5', compact && 'max-w-3xl')}>
+    <article className={cn('rounded-lg border border-border bg-surface p-3.5 transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-lg hover:shadow-indigo-950/40', compact && 'max-w-3xl')}>
       <header className="flex flex-wrap items-center gap-2">
         <SeverityBadge severity={comment.severity} />
         <CategoryBadge category={comment.category} />

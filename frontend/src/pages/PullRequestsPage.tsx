@@ -2,7 +2,11 @@ import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronRight, FolderGit2, GitBranch, GitPullRequest, RefreshCw } from 'lucide-react';
 import { Button } from '../components/ui/Button';
-import { Avatar, Card, EmptyState, ErrorState, PageHeader, Skeleton } from '../components/ui/primitives';
+import { motion } from 'framer-motion';
+import { InteractiveCard } from '../components/fx/InteractiveCard';
+import { Magnetic } from '../components/fx/Magnetic';
+import { Stagger, StaggerItem } from '../components/fx/motion';
+import { Avatar, EmptyState, ErrorState, PageHeader, Skeleton } from '../components/ui/primitives';
 import { PRStateBadge } from '../components/review/badges';
 import { useRepoPullRequests, useRepositories, useSyncPullRequests } from '../services/queries';
 import { toast } from '../store/useToastStore';
@@ -33,7 +37,7 @@ export default function PullRequestsPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Pull requests" />
-        <Card>
+        <InteractiveCard>
           <EmptyState
             icon={<FolderGit2 className="h-5 w-5" />}
             title="Connect a repository first"
@@ -44,7 +48,7 @@ export default function PullRequestsPage() {
               </Link>
             }
           />
-        </Card>
+        </InteractiveCard>
       </div>
     );
   }
@@ -69,14 +73,29 @@ export default function PullRequestsPage() {
                 </option>
               ))}
             </select>
-            <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} loading={sync.isPending} onClick={handleSync} disabled={!repoId}>
-              Sync from GitHub
-            </Button>
+            <Magnetic>
+              <Button
+                variant="secondary"
+                icon={
+                  <motion.span
+                    animate={{ rotate: sync.isPending ? 360 : 0 }}
+                    transition={sync.isPending ? { repeat: Infinity, duration: 1, ease: 'linear' } : { duration: 0 }}
+                    className="inline-flex"
+                  >
+                    <RefreshCw className="h-4 w-4" />
+                  </motion.span>
+                }
+                onClick={handleSync}
+                disabled={!repoId || sync.isPending}
+              >
+                {sync.isPending ? 'Syncing…' : 'Sync from GitHub'}
+              </Button>
+            </Magnetic>
           </>
         }
       />
 
-      <Card className="overflow-hidden">
+      <InteractiveCard className="overflow-hidden">
         {prs.isLoading || repos.isLoading ? (
           <div className="divide-y divide-border">
             {[0, 1, 2].map((i) => (
@@ -103,11 +122,13 @@ export default function PullRequestsPage() {
             }
           />
         ) : (
-          <ul className="divide-y divide-border">
+          <Stagger as="ul" className="divide-y divide-border">
             {prs.data.map((pr) => (
-              <li key={pr.id}>
-                <Link to={`/review/${pr.id}`} className="group flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-surface-raised">
-                  <Avatar src={pr.author_avatar_url} name={pr.author_github_username} />
+              <StaggerItem as="li" key={pr.id}>
+                <Link to={`/review/${pr.id}`} className="group relative flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-surface-raised">
+                  {/* Accent bar that grows in on hover */}
+                  <span className="absolute inset-y-2 left-0 w-0.5 origin-center scale-y-0 rounded-full bg-primary transition-transform duration-300 group-hover:scale-y-100" aria-hidden />
+                  <Avatar src={pr.author_avatar_url} name={pr.author_github_username} className="transition-transform duration-300 group-hover:scale-110" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="truncate text-sm font-medium text-foreground group-hover:text-indigo-200">{pr.title}</span>
@@ -129,13 +150,13 @@ export default function PullRequestsPage() {
                       <span>updated {formatRelativeTime(pr.updated_at)}</span>
                     </div>
                   </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted group-hover:text-foreground" />
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted transition-all duration-200 group-hover:translate-x-1 group-hover:text-foreground" />
                 </Link>
-              </li>
+              </StaggerItem>
             ))}
-          </ul>
+          </Stagger>
         )}
-      </Card>
+      </InteractiveCard>
     </div>
   );
 }

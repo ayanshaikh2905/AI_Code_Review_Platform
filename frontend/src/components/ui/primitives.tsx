@@ -2,6 +2,7 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Button } from './Button';
+import { Float } from '../fx/motion';
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('card', className)} {...props} />;
@@ -49,7 +50,7 @@ export function Spinner({ className, label = 'Loading' }: { className?: string; 
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-md bg-surface-raised', className)} aria-hidden />;
+  return <div className={cn('shimmer rounded-md bg-surface-raised', className)} aria-hidden />;
 }
 
 export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
@@ -79,9 +80,11 @@ export function EmptyState({
 }) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}>
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-surface-raised text-muted">
-        {icon}
-      </div>
+      <Float className="mb-4">
+        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-surface-raised text-muted shadow-lg shadow-indigo-950/40">
+          {icon}
+        </div>
+      </Float>
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       {description && <p className="mt-1 max-w-sm text-sm text-muted">{description}</p>}
       {action && <div className="mt-5">{action}</div>}

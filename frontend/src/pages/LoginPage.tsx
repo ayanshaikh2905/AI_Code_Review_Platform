@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Github } from 'lucide-react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { AuroraBackground } from '../components/fx/AuroraBackground';
+import { InteractiveCard } from '../components/fx/InteractiveCard';
+import { Magnetic } from '../components/fx/Magnetic';
+import { riseItem, staggerContainer } from '../components/fx/variants';
 import { Button } from '../components/ui/Button';
 import { Alert } from '../components/ui/primitives';
 import { Logo } from '../components/layout/Logo';
@@ -96,39 +101,56 @@ export function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-12">
-      <div
-        aria-hidden
-        className="pointer-events-none absolute left-1/2 top-0 h-[480px] w-[760px] -translate-x-1/2 rounded-full bg-indigo-600/10 blur-3xl"
-      />
-      <div className="relative w-full max-w-sm">
-        <div className="mb-8 flex flex-col items-center text-center">
+      <AuroraBackground />
+      <motion.div className="relative w-full max-w-sm" variants={staggerContainer} initial="hidden" animate="show">
+        <motion.div variants={riseItem} className="mb-8 flex flex-col items-center text-center">
           <Logo />
-          <h1 className="mt-6 text-xl font-semibold tracking-tight text-foreground">
-            {mode === 'signin' ? 'Sign in to your account' : 'Create your account'}
-          </h1>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.h1
+              key={mode}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -6 }}
+              transition={{ duration: 0.2 }}
+              className="text-gradient mt-6 text-2xl font-semibold tracking-tight"
+            >
+              {mode === 'signin' ? 'Welcome back' : 'Create your account'}
+            </motion.h1>
+          </AnimatePresence>
           <p className="mt-1 text-sm text-muted">AI-assisted pull request reviews for your GitHub repositories.</p>
-        </div>
+        </motion.div>
 
-        <div className="card space-y-5 p-6 shadow-2xl shadow-black/30">
-          <Button variant="secondary" className="w-full" size="lg" onClick={handleGitHub} loading={githubLoading} icon={<Github className="h-4 w-4" />}>
-            Continue with GitHub
-          </Button>
+        <motion.div variants={riseItem}>
+        <InteractiveCard tilt={4} className="space-y-5 bg-surface/80 p-6 shadow-2xl shadow-black/40 backdrop-blur-xl">
+          <Magnetic className="flex w-full" strength={0.12} radius={60}>
+            <Button variant="secondary" className="w-full" size="lg" onClick={handleGitHub} loading={githubLoading} icon={<Github className="h-4 w-4" />}>
+              Continue with GitHub
+            </Button>
+          </Magnetic>
 
           <div className="flex items-center gap-3 text-xs text-muted">
             <span className="h-px flex-1 bg-border" /> or with email <span className="h-px flex-1 bg-border" />
           </div>
 
-          {error && <Alert>{error}</Alert>}
+          <AnimatePresence initial={false}>
+            {error && (
+              <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto', x: [0, -6, 6, -3, 3, 0] }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.35 }}>
+                <Alert>{error}</Alert>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate={false}>
+            <AnimatePresence initial={false}>
             {mode === 'register' && (
-              <div>
+              <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22 }} className="overflow-hidden">
                 <label htmlFor="full-name" className="label">
                   Full name
                 </label>
                 <input id="full-name" className="input" autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={255} />
-              </div>
+              </motion.div>
             )}
+            </AnimatePresence>
             <div>
               <label htmlFor="email" className="label">
                 Email
@@ -161,13 +183,16 @@ export function LoginPage() {
               />
               {mode === 'register' && <p className="mt-1 text-xs text-muted">At least 8 characters.</p>}
             </div>
-            <Button type="submit" className="w-full" size="lg" loading={submitting}>
-              {mode === 'signin' ? 'Sign in' : 'Create account'}
-            </Button>
+            <Magnetic className="flex w-full" strength={0.12} radius={60}>
+              <Button type="submit" className="w-full" size="lg" loading={submitting}>
+                {mode === 'signin' ? 'Sign in' : 'Create account'}
+              </Button>
+            </Magnetic>
           </form>
-        </div>
+        </InteractiveCard>
+        </motion.div>
 
-        <p className="mt-6 text-center text-sm text-muted">
+        <motion.p variants={riseItem} className="mt-6 text-center text-sm text-muted">
           {mode === 'signin' ? "Don't have an account?" : 'Already have an account?'}{' '}
           <button
             type="button"
@@ -179,8 +204,8 @@ export function LoginPage() {
           >
             {mode === 'signin' ? 'Create one' : 'Sign in'}
           </button>
-        </p>
-      </div>
+        </motion.p>
+      </motion.div>
     </div>
   );
 }

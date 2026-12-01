@@ -90,6 +90,7 @@ async def test_spa_is_served_alongside_api(tmp_path):
     mount_frontend(app, tmp_path)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
         assert (await c.get("/health")).json()["status"] == "ok"
+        assert (await c.head("/review/some-id")).status_code == 200
         shell = await c.get("/review/some-id")
         assert shell.status_code == 200 and "app shell" in shell.text
         assert shell.headers["cache-control"] == "no-cache"
