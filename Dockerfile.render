@@ -1,0 +1,50 @@
+# syntax=docker/dockerfile:1
+#
+# Single-service image for Render (and similar PaaS): the FastAPI backend also serves the built
+# React frontend, so the whole app runs as one web service on one URL. AI reviews run in-process
+# (REVIEW_EXECUTION_MODE=inline), so no separate worker is needed.
+# For the multi-container setup, use docker-compose.yml / docker-compose.prod.yml instead.
+
+# ---- Frontend build ----
+FROM node:20-alpine AS frontend
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+# ---- Python wheels ----
+FROM python:3.11-slim AS wheels
+ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
+COPY backend/requirements.txt .
+RUN pip wheel --wheel-dir /wheels -r requirements.txt
+
+# ---- Runtime ----
+FROM python:3.11-slim AS runtime
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    STATIC_DIR=/app/static \
+    REVIEW_EXECUTION_MODE=inline \
+    RUN_MIGRATIONS=true \
+    PORT=10000
+
+RUN groupadd --system app && useradd --system --gid app --home-dir /app --shell /usr/sbin/nologin app
+WORKDIR /app
+
+COPY --from=wheels /wheels /wheels
+RUN pip install --no-index --find-links=/wheels /wheels/* && rm -rf /wheels
+
+COPY --chown=app:app backend/ ./
+COPY --from=frontend --chown=app:app /frontend/dist ./static
+RUN chmod +x docker-entrypoint.sh
+
+USER app
+EXPOSE 10000
+
+ENTRYPOINT ["./docker-entrypoint.sh"]
+# Render injects $PORT; a single worker keeps memory within the free instance's 512 MB.
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} --proxy-headers"]

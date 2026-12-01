@@ -1,107 +1,144 @@
-import React, { useState } from 'react';
-import { Cpu, Key, Sliders, Shield, Save } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Cpu, Github, User, Webhook } from 'lucide-react';
+import { Button } from '../components/ui/Button';
+import { Badge, Card, CardHeader, PageHeader, Skeleton } from '../components/ui/primitives';
+import { useDisconnectGitHub, useMe, useSystemInfo, useUpdateProfile } from '../services/queries';
+import { useAuthStore } from '../store/useAuthStore';
+import { toast } from '../store/useToastStore';
+import { getErrorMessage } from '../lib/utils';
+import { startGitHubOAuth } from '../lib/oauth';
 
-export const SettingsPage: React.FC = () => {
-  const [llmProvider, setLlmProvider] = useState<'ollama' | 'openai'>('ollama');
-  const [ollamaUrl, setOllamaUrl] = useState('http://localhost:11434');
-  const [ollamaModel, setOllamaModel] = useState('codellama:7b');
-  const [openaiKey, setOpenaiKey] = useState('');
-  const [saved, setSaved] = useState(false);
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <span className="text-sm text-muted">{label}</span>
+      <span className="text-sm text-foreground">{children}</span>
+    </div>
+  );
+}
 
-  const handleSave = (e: React.FormEvent) => {
+export default function SettingsPage() {
+  const me = useMe();
+  const system = useSystemInfo();
+  const updateProfile = useUpdateProfile();
+  const disconnect = useDisconnectGitHub();
+  const setUser = useAuthStore((s) => s.setUser);
+  const [fullName, setFullName] = useState('');
+  const [connecting, setConnecting] = useState(false);
+
+  useEffect(() => {
+    if (me.data) {
+      setFullName(me.data.full_name ?? '');
+      setUser(me.data); // keep the cached profile in the header fresh
+    }
+  }, [me.data, setUser]);
+
+  const saveProfile = (e: FormEvent) => {
     e.preventDefault();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    updateProfile.mutate({ full_name: fullName.trim() }, { onSuccess: () => toast.success('Profile updated') });
+  };
+
+  const connectGitHub = async () => {
+    setConnecting(true);
+    try {
+      await startGitHubOAuth('/settings');
+    } catch (err) {
+      toast.error('GitHub unavailable', getErrorMessage(err));
+      setConnecting(false);
+    }
   };
 
   return (
-    <div className="p-8 max-w-4xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-100">Platform Settings</h1>
-        <p className="text-xs text-slate-400 mt-1">Configure LLM Provider engines, vector stores, and platform security credentials.</p>
-      </div>
+    <div className="max-w-3xl space-y-6">
+      <PageHeader title="Settings" description="Your profile, GitHub connection and the server's AI configuration." />
 
-      <form onSubmit={handleSave} className="space-y-6">
-        {/* LLM Engine Configuration */}
-        <div className="glass-panel p-6 rounded-2xl space-y-4 border border-slate-800">
-          <div className="flex items-center space-x-2 text-sm font-semibold text-slate-200">
-            <Cpu className="h-4 w-4 text-indigo-400" />
-            <span>AI LLM Provider Settings</span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 pt-2">
-            <label
-              onClick={() => setLlmProvider('ollama')}
-              className={`p-4 rounded-xl border cursor-pointer flex items-center space-x-3 transition ${
-                llmProvider === 'ollama' ? 'bg-indigo-600/10 border-indigo-500 text-slate-100' : 'bg-slate-950 border-slate-800 text-slate-400'
-              }`}
-            >
-              <input type="radio" name="provider" checked={llmProvider === 'ollama'} onChange={() => {}} className="text-indigo-600" />
+      <Card>
+        <CardHeader title={<span className="flex items-center gap-2"><User className="h-4 w-4 text-muted" /> Profile</span>} />
+        {me.isLoading ? (
+          <div className="p-5"><Skeleton className="h-20" /></div>
+        ) : (
+          <form onSubmit={saveProfile} className="space-y-4 p-5">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <div className="text-xs font-bold">Ollama (Local Offline LLM)</div>
-                <div className="text-[11px] text-slate-400">Free, self-hosted local model runner</div>
-              </div>
-            </label>
-
-            <label
-              onClick={() => setLlmProvider('openai')}
-              className={`p-4 rounded-xl border cursor-pointer flex items-center space-x-3 transition ${
-                llmProvider === 'openai' ? 'bg-indigo-600/10 border-indigo-500 text-slate-100' : 'bg-slate-950 border-slate-800 text-slate-400'
-              }`}
-            >
-              <input type="radio" name="provider" checked={llmProvider === 'openai'} onChange={() => {}} className="text-indigo-600" />
-              <div>
-                <div className="text-xs font-bold">OpenAI GPT-4</div>
-                <div className="text-[11px] text-slate-400">Cloud API endpoint fallback</div>
-              </div>
-            </label>
-          </div>
-
-          {llmProvider === 'ollama' ? (
-            <div className="space-y-3 pt-2">
-              <div>
-                <label className="text-xs font-semibold text-slate-300">Ollama Server Base URL</label>
-                <input
-                  type="text"
-                  value={ollamaUrl}
-                  onChange={(e) => setOllamaUrl(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-mono text-slate-200 mt-1"
-                />
+                <label htmlFor="name" className="label">Full name</label>
+                <input id="name" className="input" value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={255} />
               </div>
               <div>
-                <label className="text-xs font-semibold text-slate-300">Ollama Code Model</label>
-                <input
-                  type="text"
-                  value={ollamaModel}
-                  onChange={(e) => setOllamaModel(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-mono text-slate-200 mt-1"
-                />
+                <label htmlFor="email" className="label">Email</label>
+                <input id="email" className="input" value={me.data?.email ?? ''} disabled />
               </div>
             </div>
+            <div className="flex justify-end">
+              <Button type="submit" loading={updateProfile.isPending} disabled={fullName.trim() === (me.data?.full_name ?? '')}>
+                Save changes
+              </Button>
+            </div>
+          </form>
+        )}
+      </Card>
+
+      <Card>
+        <CardHeader
+          title={<span className="flex items-center gap-2"><Github className="h-4 w-4 text-muted" /> GitHub</span>}
+          description="Required to list repositories, read diffs and post review comments."
+        />
+        <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+          {me.data?.github_connected ? (
+            <>
+              <div className="flex items-center gap-2 text-sm">
+                <Badge tone="success">Connected</Badge>
+                {me.data.github_username && <span className="text-foreground">@{me.data.github_username}</span>}
+              </div>
+              <Button
+                variant="secondary"
+                loading={disconnect.isPending}
+                onClick={() => disconnect.mutate(undefined, { onSuccess: () => toast.success('GitHub disconnected') })}
+              >
+                Disconnect
+              </Button>
+            </>
           ) : (
-            <div className="space-y-3 pt-2">
-              <div>
-                <label className="text-xs font-semibold text-slate-300">OpenAI API Key</label>
-                <input
-                  type="password"
-                  value={openaiKey}
-                  onChange={(e) => setOpenaiKey(e.target.value)}
-                  placeholder="sk-proj-..."
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-xs font-mono text-slate-200 mt-1"
-                />
+            <>
+              <div className="flex items-center gap-2 text-sm">
+                <Badge tone="neutral">Not connected</Badge>
               </div>
-            </div>
+              <Button icon={<Github className="h-4 w-4" />} loading={connecting} onClick={connectGitHub} disabled={system.data && !system.data.github_oauth_enabled}>
+                Connect GitHub
+              </Button>
+            </>
           )}
         </div>
+        {system.data && !system.data.github_oauth_enabled && (
+          <p className="border-t border-border px-5 py-3 text-xs text-muted">
+            GitHub OAuth isn't configured on this server. Set <code className="font-mono">GITHUB_CLIENT_ID</code> and{' '}
+            <code className="font-mono">GITHUB_CLIENT_SECRET</code> in the backend environment.
+          </p>
+        )}
+      </Card>
 
-        <button
-          type="submit"
-          className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs px-6 py-3 rounded-xl transition shadow-lg shadow-indigo-600/20 flex items-center space-x-2"
-        >
-          <Save className="h-4 w-4" />
-          <span>{saved ? 'Settings Saved!' : 'Save Configurations'}</span>
-        </button>
-      </form>
+      <Card>
+        <CardHeader
+          title={<span className="flex items-center gap-2"><Cpu className="h-4 w-4 text-muted" /> AI engine & integrations</span>}
+          description="Configured by the server administrator through environment variables."
+        />
+        <div className="divide-y divide-border px-5">
+          {system.isLoading ? (
+            <Skeleton className="my-4 h-24" />
+          ) : system.data ? (
+            <>
+              <Row label="LLM provider"><span className="capitalize">{system.data.llm_provider}</span></Row>
+              <Row label="Model"><span className="font-mono text-xs">{system.data.llm_model}</span></Row>
+              <Row label="GitHub webhooks">
+                <span className="flex items-center gap-1.5">
+                  <Webhook className="h-3.5 w-3.5 text-muted" />
+                  {system.data.webhooks_enabled ? <Badge tone="success">Enabled</Badge> : <Badge tone="neutral">Not configured</Badge>}
+                </span>
+              </Row>
+              <Row label="Server version"><span className="font-mono text-xs">{system.data.version} · {system.data.environment}</span></Row>
+            </>
+          ) : null}
+        </div>
+      </Card>
     </div>
   );
-};
+}

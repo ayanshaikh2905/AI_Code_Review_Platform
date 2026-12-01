@@ -1,155 +1,249 @@
-import React, { useEffect, useState } from 'react';
-import { repoService, Repository } from '../services/repoService';
-import { FolderGit2, Plus, RefreshCw, CheckCircle2, Shield, Settings, ExternalLink, Inbox } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, Check, FolderGit2, Github, Lock, Plus, Search, Trash2, X } from 'lucide-react';
+import { Button } from '../components/ui/Button';
+import { Badge, Card, EmptyState, ErrorState, PageHeader, Skeleton, Spinner, Switch } from '../components/ui/primitives';
+import {
+  useDisconnectRepository,
+  useGitHubRepositories,
+  useImportRepository,
+  useMe,
+  useRepositories,
+  useUpdateRepository,
+} from '../services/queries';
+import type { Repository } from '../services/types';
+import { toast } from '../store/useToastStore';
+import { getErrorMessage } from '../lib/utils';
 
-export const RepositoriesPage: React.FC = () => {
-  const [repos, setRepos] = useState<Repository[]>([]);
-  const [availableRepos, setAvailableRepos] = useState<any[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [showImportModal, setShowImportModal] = useState<boolean>(false);
+export default function RepositoriesPage() {
+  const repos = useRepositories();
+  const [importOpen, setImportOpen] = useState(false);
 
-  const loadData = () => {
-    setLoading(true);
-    repoService.getUserRepos()
-      .then((data) => setRepos(data))
-      .catch(() => setRepos([]))
-      .finally(() => setLoading(false));
-  };
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Repositories"
+        description="Repositories connected for automated AI pull request review."
+        actions={
+          <Button icon={<Plus className="h-4 w-4" />} onClick={() => setImportOpen(true)}>
+            Connect repository
+          </Button>
+        }
+      />
 
-  useEffect(() => {
-    loadData();
-  }, []);
+      {repos.isLoading ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {[0, 1].map((i) => (
+            <Skeleton key={i} className="h-44" />
+          ))}
+        </div>
+      ) : repos.isError ? (
+        <ErrorState message={getErrorMessage(repos.error)} onRetry={() => repos.refetch()} />
+      ) : repos.data!.length === 0 ? (
+        <Card>
+          <EmptyState
+            icon={<FolderGit2 className="h-5 w-5" />}
+            title="No repositories connected"
+            description="Connect a GitHub repository to start reviewing its pull requests."
+            action={<Button onClick={() => setImportOpen(true)}>Connect repository</Button>}
+          />
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {repos.data!.map((repo) => (
+            <RepositoryCard key={repo.id} repo={repo} />
+          ))}
+        </div>
+      )}
 
-  const openImportModal = () => {
-    setShowImportModal(true);
-    repoService.getAvailableGitHubRepos()
-      .then((data) => setAvailableRepos(data))
-      .catch(() => setAvailableRepos([]));
-  };
+      {importOpen && <ImportDialog onClose={() => setImportOpen(false)} />}
+    </div>
+  );
+}
 
-  const handleImport = (ghRepo: any) => {
-    repoService.importRepo({
-      github_repo_id: ghRepo.id,
-      name: ghRepo.name,
-      full_name: ghRepo.full_name,
-      clone_url: ghRepo.clone_url,
-      default_branch: ghRepo.default_branch || 'main',
-      is_private: ghRepo.private,
-      language: ghRepo.language,
-    }).then(() => {
-      setShowImportModal(false);
-      loadData();
-    });
+function RepositoryCard({ repo }: { repo: Repository }) {
+  const update = useUpdateRepository();
+  const disconnect = useDisconnectRepository();
+
+  const handleDisconnect = () => {
+    if (!window.confirm(`Disconnect ${repo.full_name}? Its synced pull requests and reviews will be deleted.`)) return;
+    disconnect.mutate(repo.id, { onSuccess: () => toast.success('Repository disconnected', repo.full_name) });
   };
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
-      {/* Page Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-100">Connected Repositories</h1>
-          <p className="text-xs text-slate-400 mt-1">Manage repositories configured for automated AI pull request code reviews.</p>
+    <Card className="flex flex-col">
+      <div className="flex items-start justify-between gap-3 p-5">
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-muted">
+            <FolderGit2 className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <a
+              href={`https://github.com/${repo.full_name}`}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-1.5 truncate text-sm font-semibold text-foreground hover:text-indigo-300"
+            >
+              {repo.is_private && <Lock className="h-3 w-3 shrink-0 text-muted" aria-label="Private" />}
+              <span className="truncate">{repo.full_name}</span>
+            </a>
+            <p className="mt-0.5 text-xs text-muted">
+              {repo.language || 'Unknown language'} · <span className="font-mono">{repo.default_branch}</span>
+            </p>
+          </div>
         </div>
-
         <button
-          onClick={openImportModal}
-          className="flex items-center space-x-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-lg shadow-indigo-600/20 transition"
+          onClick={handleDisconnect}
+          disabled={disconnect.isPending}
+          className="rounded-md p-1.5 text-muted hover:bg-rose-500/10 hover:text-rose-300"
+          aria-label={`Disconnect ${repo.full_name}`}
+          title="Disconnect"
         >
-          <Plus className="h-4 w-4" />
-          <span>Connect Repository</span>
+          {disconnect.isPending ? <Spinner className="h-4 w-4" /> : <Trash2 className="h-4 w-4" />}
         </button>
       </div>
 
-      {/* Repositories List */}
-      {repos.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {repos.map((repo) => (
-            <div key={repo.id} className="glass-card p-6 rounded-2xl space-y-4 border border-slate-800">
-              <div className="flex items-start justify-between">
-                <div className="flex items-center space-x-3">
-                  <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
-                    <FolderGit2 className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-semibold text-slate-100 text-sm">{repo.full_name}</h3>
-                    <span className="text-[11px] text-slate-400">{repo.language || 'Multi-language'} • Branch: {repo.default_branch}</span>
-                  </div>
-                </div>
-                <span className="text-[10px] font-bold uppercase px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                  {repo.status}
-                </span>
-              </div>
+      <div className="space-y-3 border-t border-border px-5 py-4">
+        <Switch
+          label="Auto-review new pull requests"
+          description="Runs when a PR is opened or updated (requires webhook)"
+          checked={repo.auto_review_enabled}
+          onChange={(v) => update.mutate({ id: repo.id, auto_review_enabled: v })}
+        />
+        <Switch
+          label="Post comments to GitHub"
+          description="Publish the review and inline findings on the PR"
+          checked={repo.post_inline_comments}
+          onChange={(v) => update.mutate({ id: repo.id, post_inline_comments: v })}
+        />
+      </div>
 
-              <div className="pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
-                <div className="flex items-center space-x-4">
-                  <label className="flex items-center space-x-2 cursor-pointer text-slate-300 text-xs">
-                    <input type="checkbox" defaultChecked={repo.auto_review_enabled} className="rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-0" />
-                    <span>Auto-Review PRs</span>
-                  </label>
-                </div>
+      <div className="mt-auto border-t border-border px-5 py-3">
+        <Link
+          to={`/pull-requests?repo=${repo.id}`}
+          className="inline-flex items-center gap-1 text-sm font-medium text-indigo-300 hover:text-indigo-200"
+        >
+          View pull requests <ArrowRight className="h-3.5 w-3.5" />
+        </Link>
+      </div>
+    </Card>
+  );
+}
 
-                <a
-                  href={`/pull-requests?repo=${repo.id}`}
-                  className="text-indigo-400 hover:text-indigo-300 font-medium flex items-center space-x-1"
-                >
-                  <span>View Pull Requests</span>
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="glass-panel p-12 rounded-2xl border border-slate-800 flex flex-col items-center justify-center text-center space-y-4">
-          <Inbox className="h-12 w-12 text-slate-600" />
-          <div className="space-y-1">
-            <h3 className="text-base font-semibold text-slate-200">No Repositories Connected Yet</h3>
-            <p className="text-xs text-slate-400 max-w-md">Connect your GitHub repositories to activate automated AI code reviews, AST parsing, and security scanning.</p>
-          </div>
-          <button
-            onClick={openImportModal}
-            className="flex items-center space-x-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-4 py-2 rounded-xl transition shadow-lg shadow-indigo-600/20"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Connect GitHub Repository</span>
+function ImportDialog({ onClose }: { onClose: () => void }) {
+  const me = useMe();
+  const githubConnected = Boolean(me.data?.github_connected);
+  const available = useGitHubRepositories(githubConnected);
+  const importRepo = useImportRepository();
+  const [filter, setFilter] = useState('');
+  const [importingId, setImportingId] = useState<number | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    return (available.data ?? []).filter((r) => !q || r.full_name.toLowerCase().includes(q));
+  }, [available.data, filter]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="import-title"
+        className="flex max-h-[85vh] w-full max-w-lg animate-slide-in flex-col rounded-t-xl border border-border bg-surface shadow-2xl sm:rounded-xl"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.key === 'Escape' && onClose()}
+      >
+        <div className="flex items-center justify-between border-b border-border px-5 py-4">
+          <h2 id="import-title" className="text-sm font-semibold text-foreground">
+            Connect a GitHub repository
+          </h2>
+          <button onClick={onClose} className="rounded-md p-1 text-muted hover:text-foreground" aria-label="Close">
+            <X className="h-4 w-4" />
           </button>
         </div>
-      )}
 
-      {/* Import Modal */}
-      {showImportModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-panel max-w-xl w-full p-6 rounded-2xl space-y-4 border border-slate-800">
-            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-              <h3 className="text-base font-semibold text-slate-100">Connect GitHub Repositories</h3>
-              <button onClick={() => setShowImportModal(false)} className="text-slate-400 hover:text-slate-200">✕</button>
+        {me.isLoading ? (
+          <div className="flex justify-center p-10">
+            <Spinner />
+          </div>
+        ) : !githubConnected ? (
+          <EmptyState
+            icon={<Github className="h-5 w-5" />}
+            title="GitHub account not connected"
+            description="Sign in with GitHub to grant access to your repositories."
+            action={
+              <Link to="/settings">
+                <Button variant="secondary">Go to settings</Button>
+              </Link>
+            }
+          />
+        ) : (
+          <>
+            <div className="border-b border-border p-3">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-muted" />
+                <input
+                  autoFocus
+                  className="input pl-9"
+                  placeholder="Filter repositories…"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  aria-label="Filter repositories"
+                />
+              </div>
             </div>
-
-            <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-              {availableRepos.length > 0 ? (
-                availableRepos.map((ghRepo) => (
-                  <div key={ghRepo.id} className="flex items-center justify-between p-3 rounded-xl bg-slate-900 border border-slate-800 hover:border-indigo-500/40 transition">
-                    <div>
-                      <div className="font-semibold text-xs text-slate-200">{ghRepo.full_name}</div>
-                      <div className="text-[11px] text-slate-400">{ghRepo.language || 'Code Repository'}</div>
-                    </div>
-                    <button
-                      onClick={() => handleImport(ghRepo)}
-                      className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium px-3 py-1.5 rounded-lg transition"
-                    >
-                      Import
-                    </button>
-                  </div>
-                ))
-              ) : (
-                <div className="p-6 text-center text-xs text-slate-400">
-                  Please sign in with GitHub or configure your GitHub Access Token in Settings to load repositories.
+            <div className="flex-1 overflow-y-auto p-2">
+              {available.isLoading ? (
+                <div className="flex justify-center p-10">
+                  <Spinner />
                 </div>
+              ) : available.isError ? (
+                <ErrorState message={getErrorMessage(available.error)} onRetry={() => available.refetch()} />
+              ) : filtered.length === 0 ? (
+                <p className="p-8 text-center text-sm text-muted">No repositories match.</p>
+              ) : (
+                <ul className="space-y-1">
+                  {filtered.map((r) => (
+                    <li key={r.github_repo_id} className="flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 hover:bg-surface-raised">
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-1.5 truncate text-sm text-foreground">
+                          {r.is_private && <Lock className="h-3 w-3 shrink-0 text-muted" />}
+                          <span className="truncate">{r.full_name}</span>
+                        </p>
+                        <p className="truncate text-xs text-muted">{r.description || r.language || 'No description'}</p>
+                      </div>
+                      {r.is_connected ? (
+                        <Badge tone="success">
+                          <Check className="h-3 w-3" /> Connected
+                        </Badge>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          loading={importingId === r.github_repo_id}
+                          disabled={importRepo.isPending}
+                          onClick={() => {
+                            setImportingId(r.github_repo_id);
+                            importRepo.mutate(r, {
+                              onSuccess: () => {
+                                toast.success('Repository connected', r.full_name);
+                                onClose();
+                              },
+                              onSettled: () => setImportingId(null),
+                            });
+                          }}
+                        >
+                          Connect
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </div>
     </div>
   );
-};
+}

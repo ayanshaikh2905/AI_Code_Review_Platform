@@ -1,62 +1,67 @@
-import React from 'react';
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, FolderGit2, GitPullRequest, Sparkles, FileCode2, Settings, ShieldAlert, Cpu } from 'lucide-react';
+import { X } from 'lucide-react';
+import { cn } from '../../lib/utils';
+import { useSystemInfo } from '../../services/queries';
+import { Logo } from './Logo';
+import { NAV_ITEMS } from './navigation';
 
-export const Sidebar: React.FC = () => {
-  const navItems = [
-    { label: 'Dashboard', icon: LayoutDashboard, path: '/' },
-    { label: 'Repositories', icon: FolderGit2, path: '/repositories' },
-    { label: 'Pull Requests', icon: GitPullRequest, path: '/pull-requests' },
-    { label: 'AI Generators', icon: Sparkles, path: '/generators' },
-    { label: 'Settings', icon: Settings, path: '/settings' },
-  ];
+export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { data: system } = useSystemInfo();
 
   return (
-    <aside className="w-64 bg-slate-900/80 backdrop-blur-xl border-r border-slate-800 flex flex-col justify-between h-screen sticky top-0">
-      <div>
-        {/* Brand Header */}
-        <div className="p-6 border-b border-slate-800/80 flex items-center space-x-3">
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-purple-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-            <Cpu className="h-6 w-6 text-white" />
-          </div>
-          <div>
-            <h1 className="font-bold text-slate-100 text-sm tracking-wide">ReviewIQ</h1>
-            <span className="text-[10px] uppercase font-semibold text-indigo-400 tracking-wider">AI Platform</span>
-          </div>
+    <>
+      {/* Mobile backdrop */}
+      <div
+        className={cn('fixed inset-0 z-40 bg-black/60 backdrop-blur-sm transition-opacity lg:hidden', open ? 'opacity-100' : 'pointer-events-none opacity-0')}
+        onClick={onClose}
+        aria-hidden
+      />
+      <aside
+        className={cn(
+          'fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-border bg-surface transition-transform lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0',
+          open ? 'translate-x-0' : '-translate-x-full',
+        )}
+        aria-label="Main navigation"
+      >
+        <div className="flex h-16 items-center justify-between border-b border-border px-5">
+          <Logo />
+          <button onClick={onClose} className="rounded-md p-1 text-muted hover:text-foreground lg:hidden" aria-label="Close menu">
+            <X className="h-5 w-5" />
+          </button>
         </div>
 
-        {/* Navigation Items */}
-        <nav className="p-4 space-y-1.5">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.path}
-                to={item.path}
-                className={({ isActive }) =>
-                  `flex items-center space-x-3 px-3.5 py-2.5 rounded-xl font-medium text-sm transition-all duration-200 ${
-                    isActive
-                      ? 'bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 shadow-md shadow-indigo-500/10'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                  }`
-                }
-              >
-                <Icon className="h-4 w-4" />
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
+        <nav className="flex-1 space-y-0.5 overflow-y-auto p-3">
+          {NAV_ITEMS.map(({ label, path, icon: Icon }) => (
+            <NavLink
+              key={path}
+              to={path}
+              end={path === '/'}
+              onClick={onClose}
+              className={({ isActive }) =>
+                cn(
+                  'flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                  isActive ? 'bg-primary/10 text-indigo-200' : 'text-muted hover:bg-surface-raised hover:text-foreground',
+                )
+              }
+            >
+              <Icon className="h-4 w-4 shrink-0" />
+              {label}
+            </NavLink>
+          ))}
         </nav>
-      </div>
 
-      {/* System Status Card */}
-      <div className="p-4 m-4 rounded-xl glass-card border border-indigo-500/20 bg-indigo-950/20">
-        <div className="flex items-center space-x-2 text-xs font-medium text-indigo-300 mb-1">
-          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
-          <span>Engine Online</span>
-        </div>
-        <p className="text-[11px] text-slate-400">Tree-sitter + Ollama/OpenAI active</p>
-      </div>
-    </aside>
+        {system && (
+          <div className="m-3 rounded-lg border border-border bg-background/60 p-3">
+            <div className="flex items-center gap-2 text-xs font-medium text-foreground">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden />
+              AI engine
+            </div>
+            <p className="mt-1 truncate font-mono text-[11px] text-muted" title={`${system.llm_provider}:${system.llm_model}`}>
+              {system.llm_provider} · {system.llm_model}
+            </p>
+          </div>
+        )}
+      </aside>
+    </>
   );
-};
+}

@@ -1,201 +1,186 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { api } from '../services/api';
-import { useAuthStore } from '../store/useAuthStore';
-import { Cpu, Github, Mail, Lock, ArrowRight, UserPlus } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Github } from 'lucide-react';
+import { Button } from '../components/ui/Button';
+import { Alert } from '../components/ui/primitives';
+import { Logo } from '../components/layout/Logo';
+import { authApi } from '../services/queries';
+import type { TokenPair } from '../services/types';
+import { selectIsAuthenticated, useAuthStore } from '../store/useAuthStore';
+import { cn, getErrorMessage } from '../lib/utils';
+import { consumeGitHubOAuthState, safeNext, startGitHubOAuth } from '../lib/oauth';
 
-export const LoginPage: React.FC = () => {
-  const [isRegister, setIsRegister] = useState(false);
+export function LoginPage() {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const isAuthenticated = useAuthStore(selectIsAuthenticated);
+  const setSession = useAuthStore((s) => s.setSession);
+
+  const [mode, setMode] = useState<'signin' | 'register'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
-  const navigate = useNavigate();
-  const setAuth = useAuthStore((state) => state.setAuth);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [githubLoading, setGithubLoading] = useState(false);
+  const oauthHandled = useRef(false);
 
-  React.useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const code = urlParams.get('code');
-    if (code) {
-      setLoading(true);
-      api.post('/auth/github/callback', { code })
-        .then((res) => {
-          const { access_token, refresh_token } = res.data;
-          return api.get('/users/me', { headers: { Authorization: `Bearer ${access_token}` } })
-            .then((userRes) => {
-              setAuth(userRes.data, access_token, refresh_token);
-              navigate('/');
-            });
-        })
-        .catch((err) => {
-          setError(err.response?.data?.detail || 'GitHub OAuth authentication failed.');
-        })
-        .finally(() => setLoading(false));
+  const next = safeNext(params.get('next'));
+
+  const completeSignIn = async (tokens: TokenPair, destination: string) => {
+    const user = await authApi.me(tokens.access_token);
+    setSession(tokens, user);
+    navigate(destination, { replace: true });
+  };
+
+  // GitHub OAuth callback: /login?code=...&state=...
+  useEffect(() => {
+    const code = params.get('code');
+    const oauthError = params.get('error_description') || params.get('error');
+    if (oauthError) {
+      setError(`GitHub sign-in was cancelled: ${oauthError}`);
+      return;
     }
-  }, [navigate, setAuth]);
+    // Codes are single-use; guard against StrictMode's double effect invocation.
+    if (!code || oauthHandled.current) return;
+    oauthHandled.current = true;
 
-  const handleSubmit = (e: React.FormEvent) => {
+    const destination = consumeGitHubOAuthState(params.get('state'));
+    window.history.replaceState(null, '', '/login');
+
+    if (!destination) {
+      setError('GitHub sign-in could not be verified (state mismatch). Please try again.');
+      return;
+    }
+
+    setGithubLoading(true);
+    authApi
+      .githubCallback(code)
+      .then((tokens) => completeSignIn(tokens, destination))
+      .catch((err) => setError(getErrorMessage(err, 'GitHub sign-in failed.')))
+      .finally(() => setGithubLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (isAuthenticated && !params.get('code')) {
+    return <Navigate to={next} replace />;
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setLoading(true);
-    setError('');
-    setSuccessMsg('');
-
-    if (isRegister) {
-      // Create user account
-      api.post('/auth/register', { email, password, full_name: fullName })
-        .then(() => {
-          setSuccessMsg('Account created successfully! Logging you in...');
-          return api.post('/auth/login', { email, password });
-        })
-        .then((loginRes) => {
-          const { access_token, refresh_token } = loginRes.data;
-          return api.get('/users/me', { headers: { Authorization: `Bearer ${access_token}` } })
-            .then((userRes) => {
-              setAuth(userRes.data, access_token, refresh_token);
-              navigate('/');
-            });
-        })
-        .catch((err) => {
-          setError(err.response?.data?.detail || 'Registration failed. User may already exist.');
-        })
-        .finally(() => setLoading(false));
-    } else {
-      // Login user
-      api.post('/auth/login', { email, password })
-        .then((res) => {
-          const { access_token, refresh_token } = res.data;
-          return api.get('/users/me', { headers: { Authorization: `Bearer ${access_token}` } })
-            .then((userRes) => {
-              setAuth(userRes.data, access_token, refresh_token);
-              navigate('/');
-            });
-        })
-        .catch((err) => {
-          setError(err.response?.data?.detail || 'Invalid email or password. Click "Create Account" if you are new.');
-        })
-        .finally(() => setLoading(false));
+    setError(null);
+    setSubmitting(true);
+    try {
+      if (mode === 'register') {
+        await authApi.register(email, password, fullName || undefined);
+      }
+      const tokens = await authApi.login(email, password);
+      await completeSignIn(tokens, next);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const handleGitHubOAuth = () => {
-    window.location.href = `https://github.com/login/oauth/authorize?client_id=Ov23liW164EUCVxn3GNK&scope=user:email%20repo`;
+  const handleGitHub = async () => {
+    setError(null);
+    setGithubLoading(true);
+    try {
+      await startGitHubOAuth(next);
+    } catch (err) {
+      setError(getErrorMessage(err, 'GitHub sign-in is unavailable.'));
+      setGithubLoading(false);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-6 relative overflow-hidden">
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[500px] h-[500px] bg-indigo-600/10 rounded-full blur-3xl pointer-events-none"></div>
-
-      <div className="glass-panel max-w-md w-full p-8 rounded-3xl space-y-6 border border-slate-800 shadow-2xl relative z-10">
-        <div className="text-center space-y-2">
-          <div className="h-12 w-12 rounded-2xl bg-indigo-600/20 border border-indigo-500/40 text-indigo-400 mx-auto flex items-center justify-center glow-indigo mb-3">
-            <Cpu className="h-6 w-6" />
-          </div>
-          <h2 className="text-2xl font-bold tracking-tight text-slate-100">Welcome to ReviewIQ</h2>
-          <p className="text-xs text-slate-400">Enterprise AI Pull Request Review Platform</p>
+    <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-12">
+      <div
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 top-0 h-[480px] w-[760px] -translate-x-1/2 rounded-full bg-indigo-600/10 blur-3xl"
+      />
+      <div className="relative w-full max-w-sm">
+        <div className="mb-8 flex flex-col items-center text-center">
+          <Logo />
+          <h1 className="mt-6 text-xl font-semibold tracking-tight text-foreground">
+            {mode === 'signin' ? 'Sign in to your account' : 'Create your account'}
+          </h1>
+          <p className="mt-1 text-sm text-muted">AI-assisted pull request reviews for your GitHub repositories.</p>
         </div>
 
-        {/* Tab Switcher */}
-        <div className="flex items-center justify-center space-x-2 bg-slate-900 p-1 rounded-xl border border-slate-800">
-          <button
-            type="button"
-            onClick={() => { setIsRegister(false); setError(''); }}
-            className={`flex-1 py-2 text-xs font-semibold rounded-lg transition ${!isRegister ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => { setIsRegister(true); setError(''); }}
-            className={`flex-1 py-2 text-xs font-semibold rounded-lg transition ${isRegister ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}
-          >
-            Create Account
-          </button>
-        </div>
+        <div className="card space-y-5 p-6 shadow-2xl shadow-black/30">
+          <Button variant="secondary" className="w-full" size="lg" onClick={handleGitHub} loading={githubLoading} icon={<Github className="h-4 w-4" />}>
+            Continue with GitHub
+          </Button>
 
-        {error && (
-          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs text-center">
-            {error}
+          <div className="flex items-center gap-3 text-xs text-muted">
+            <span className="h-px flex-1 bg-border" /> or with email <span className="h-px flex-1 bg-border" />
           </div>
-        )}
 
-        {successMsg && (
-          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs text-center">
-            {successMsg}
-          </div>
-        )}
+          {error && <Alert>{error}</Alert>}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {isRegister && (
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-300">Full Name</label>
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate={false}>
+            {mode === 'register' && (
+              <div>
+                <label htmlFor="full-name" className="label">
+                  Full name
+                </label>
+                <input id="full-name" className="input" autoComplete="name" value={fullName} onChange={(e) => setFullName(e.target.value)} maxLength={255} />
+              </div>
+            )}
+            <div>
+              <label htmlFor="email" className="label">
+                Email
+              </label>
               <input
-                type="text"
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                placeholder="John Doe"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition"
-              />
-            </div>
-          )}
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-300">Email Address</label>
-            <div className="relative">
-              <Mail className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
-              <input
+                id="email"
                 type="email"
                 required
+                autoComplete="email"
+                className="input"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="developer@company.com"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition"
+                placeholder="you@company.com"
               />
             </div>
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-slate-300">Password</label>
-            <div className="relative">
-              <Lock className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
+            <div>
+              <label htmlFor="password" className="label">
+                Password
+              </label>
               <input
+                id="password"
                 type="password"
                 required
-                minLength={8}
+                minLength={mode === 'register' ? 8 : 1}
+                maxLength={72}
+                autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                className="input"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="•••••••• (min 8 chars)"
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-4 py-2.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition"
               />
+              {mode === 'register' && <p className="mt-1 text-xs text-muted">At least 8 characters.</p>}
             </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs py-3 rounded-xl transition shadow-lg shadow-indigo-600/20 flex items-center justify-center space-x-2"
-          >
-            <span>{loading ? 'Processing...' : isRegister ? 'Register Account' : 'Sign In'}</span>
-            <ArrowRight className="h-4 w-4" />
-          </button>
-        </form>
-
-        <div className="flex items-center space-x-3 my-2">
-          <div className="h-px bg-slate-800 flex-1"></div>
-          <span className="text-[11px] font-semibold text-slate-500 uppercase">Or GitHub</span>
-          <div className="h-px bg-slate-800 flex-1"></div>
+            <Button type="submit" className="w-full" size="lg" loading={submitting}>
+              {mode === 'signin' ? 'Sign in' : 'Create account'}
+            </Button>
+          </form>
         </div>
 
-        <button
-          onClick={handleGitHubOAuth}
-          className="w-full bg-slate-900 hover:bg-slate-800 text-slate-100 font-semibold text-xs py-3 rounded-xl border border-slate-700 transition flex items-center justify-center space-x-2 shadow-md"
-        >
-          <Github className="h-4 w-4" />
-          <span>GitHub OAuth Sign In</span>
-        </button>
+        <p className="mt-6 text-center text-sm text-muted">
+          {mode === 'signin' ? "Don't have an account?" : 'Already have an account?'}{' '}
+          <button
+            type="button"
+            onClick={() => {
+              setMode(mode === 'signin' ? 'register' : 'signin');
+              setError(null);
+            }}
+            className={cn('font-medium text-indigo-300 hover:text-indigo-200')}
+          >
+            {mode === 'signin' ? 'Create one' : 'Sign in'}
+          </button>
+        </p>
       </div>
     </div>
   );
-};
+}

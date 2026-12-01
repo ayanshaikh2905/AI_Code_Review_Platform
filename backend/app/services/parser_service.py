@@ -1,12 +1,12 @@
 import re
-from typing import List, Dict, Any, Tuple, Optional
+from typing import Any
 
 
 class ASTParserService:
     """AST parser & code analyzer for multi-language semantic chunking & complexity metrics."""
 
     @staticmethod
-    def calculate_code_metrics(code: str, file_path: str) -> Dict[str, Any]:
+    def calculate_code_metrics(code: str, file_path: str) -> dict[str, Any]:
         lines = code.splitlines()
         loc = len(lines)
         comment_lines = 0
@@ -23,11 +23,15 @@ class ASTParserService:
         effective_loc = max(1, loc - comment_lines - blank_lines)
 
         # Estimate Cyclomatic Complexity based on control flow branching keywords
-        decision_points = len(re.findall(r'\b(if|elif|else|while|for|switch|case|catch|try|except|&&|\|\||and|or)\b', code))
+        decision_points = len(
+            re.findall(r"\b(if|elif|else|while|for|switch|case|catch|try|except|&&|\|\||and|or)\b", code)
+        )
         cyclomatic_complexity = round(1.0 + decision_points * 0.5, 2)
 
         # Estimate Maintainability Index (0 to 100 scale based on Halstead Volume proxy)
-        maintainability_index = max(0.0, min(100.0, round(171.0 - 5.2 * (effective_loc ** 0.3) - 0.23 * cyclomatic_complexity, 2)))
+        maintainability_index = max(
+            0.0, min(100.0, round(171.0 - 5.2 * (effective_loc**0.3) - 0.23 * cyclomatic_complexity, 2))
+        )
 
         return {
             "file_path": file_path,
@@ -39,13 +43,15 @@ class ASTParserService:
         }
 
     @staticmethod
-    def chunk_code_semantically(code: str, file_path: str, max_chunk_lines: int = 40) -> List[Dict[str, Any]]:
+    def chunk_code_semantically(code: str, file_path: str, max_chunk_lines: int = 40) -> list[dict[str, Any]]:
         """Chunk code into semantic units (functions/classes/blocks) with line range boundaries."""
         lines = code.splitlines()
         chunks = []
-        
+
         # Regex to detect top-level function/class definitions
-        def_pattern = re.compile(r'^\s*(def|class|function|async def|const|type|struct|interface|pub fn|func)\s+([A-Za-z0-9_]+)')
+        def_pattern = re.compile(
+            r"^\s*(def|class|function|async def|const|type|struct|interface|pub fn|func)\s+([A-Za-z0-9_]+)"
+        )
 
         current_chunk_lines = []
         start_line = 1
@@ -56,15 +62,17 @@ class ASTParserService:
             match = def_pattern.match(line)
             if match and current_chunk_lines and len(current_chunk_lines) >= 10:
                 # Flush previous chunk
-                chunks.append({
-                    "file_path": file_path,
-                    "chunk_index": len(chunks),
-                    "start_line": start_line,
-                    "end_line": idx - 1,
-                    "chunk_content": "\n".join(current_chunk_lines),
-                    "symbol_name": current_symbol_name,
-                    "symbol_type": current_symbol_type,
-                })
+                chunks.append(
+                    {
+                        "file_path": file_path,
+                        "chunk_index": len(chunks),
+                        "start_line": start_line,
+                        "end_line": idx - 1,
+                        "chunk_content": "\n".join(current_chunk_lines),
+                        "symbol_name": current_symbol_name,
+                        "symbol_type": current_symbol_type,
+                    }
+                )
                 current_chunk_lines = []
                 start_line = idx
                 current_symbol_type = match.group(1)
@@ -73,27 +81,31 @@ class ASTParserService:
             current_chunk_lines.append(line)
 
             if len(current_chunk_lines) >= max_chunk_lines:
-                chunks.append({
-                    "file_path": file_path,
-                    "chunk_index": len(chunks),
-                    "start_line": start_line,
-                    "end_line": idx,
-                    "chunk_content": "\n".join(current_chunk_lines),
-                    "symbol_name": current_symbol_name,
-                    "symbol_type": current_symbol_type,
-                })
+                chunks.append(
+                    {
+                        "file_path": file_path,
+                        "chunk_index": len(chunks),
+                        "start_line": start_line,
+                        "end_line": idx,
+                        "chunk_content": "\n".join(current_chunk_lines),
+                        "symbol_name": current_symbol_name,
+                        "symbol_type": current_symbol_type,
+                    }
+                )
                 current_chunk_lines = []
                 start_line = idx + 1
 
         if current_chunk_lines:
-            chunks.append({
-                "file_path": file_path,
-                "chunk_index": len(chunks),
-                "start_line": start_line,
-                "end_line": len(lines),
-                "chunk_content": "\n".join(current_chunk_lines),
-                "symbol_name": current_symbol_name,
-                "symbol_type": current_symbol_type,
-            })
+            chunks.append(
+                {
+                    "file_path": file_path,
+                    "chunk_index": len(chunks),
+                    "start_line": start_line,
+                    "end_line": len(lines),
+                    "chunk_content": "\n".join(current_chunk_lines),
+                    "symbol_name": current_symbol_name,
+                    "symbol_type": current_symbol_type,
+                }
+            )
 
         return chunks

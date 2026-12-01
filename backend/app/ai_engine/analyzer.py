@@ -1,177 +1,296 @@
-import json
-import time
-from datetime import datetime, timezone
-from typing import Dict, Any, Optional
-from sqlalchemy.ext.asyncio import AsyncSession
+"""Pull-request review pipeline.
 
-from app.core.config import settings
-from app.core.logging import logger
-from app.models.review import Review, ReviewComment, ReviewStatus, RiskLevel, SuggestionCategory, SuggestionSeverity
-from app.repositories.pr_repository import PullRequestRepository
-from app.repositories.repo_repository import RepositoryRepository
-from app.repositories.user_repository import UserRepository
-from app.services.github_service import GitHubService
-from app.services.parser_service import ASTParserService
-from app.services.security_service import SecurityScannerService
-from app.ai_engine.providers.ollama_provider import OllamaProvider
-from app.ai_engine.providers.openai_provider import OpenAIProvider
+    fetch diff -> parse -> static security scan -> LLM review -> persist -> (optionally) post to GitHub
+
+Failures are recorded on the Review row (status=FAILED + error_message) rather than papered over:
+the platform never fabricates a diff or a score.
+"""
+
+import time
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.future import select
+from sqlalchemy.orm import selectinload
+
+from app.ai_engine.json_utils import extract_json_object
 from app.ai_engine.prompts.code_review import SYSTEM_CODE_REVIEW_PROMPT, build_pr_review_prompt
+from app.ai_engine.providers import BaseLLMProvider, get_llm_provider
+from app.core.config import settings
+from app.core.exceptions import AppError, GitHubAPIError, LLMError
+from app.core.logging import logger
+from app.models.pull_request import PullRequest
+from app.models.repository import Repository
+from app.models.review import (
+    Review,
+    ReviewComment,
+    ReviewStatus,
+    RiskLevel,
+    SuggestionCategory,
+    SuggestionSeverity,
+)
+from app.models.user import User
+from app.services.diff_parser import DiffFile, parse_unified_diff, render_diff_for_prompt
+from app.services.github_service import GitHubService
+from app.services.security_service import SecurityScannerService
+
+_RISK_ORDER = [RiskLevel.LOW, RiskLevel.MEDIUM, RiskLevel.HIGH, RiskLevel.CRITICAL]
+_SEVERITY_TO_RISK = {
+    SuggestionSeverity.CRITICAL: RiskLevel.HIGH,  # a critical finding makes the PR at least high-risk
+    SuggestionSeverity.HIGH: RiskLevel.MEDIUM,
+}
+_MAX_COMMENTS = 50
+_MAX_GITHUB_COMMENTS = 30
+
+
+def _clamp_score(value: Any) -> float | None:
+    try:
+        return round(min(100.0, max(0.0, float(value))), 1)
+    except (TypeError, ValueError):
+        return None
+
+
+def _parse_enum(enum_cls, value: Any, default):
+    try:
+        return enum_cls(str(value).strip().lower())
+    except ValueError:
+        return default
 
 
 class AICodeReviewAnalyzer:
-    """Orchestrator for multi-file diff parsing, AST metric calculation, security scanning, and LLM code review."""
-
-    def __init__(self, db: AsyncSession):
+    def __init__(
+        self,
+        db: AsyncSession,
+        llm_provider: BaseLLMProvider | None = None,
+        github_service_cls: type[GitHubService] = GitHubService,
+    ):
         self.db = db
-        self.pr_repo = PullRequestRepository(db)
-        self.repo_repo = RepositoryRepository(db)
-        self.user_repo = UserRepository(db)
+        self.llm = llm_provider or get_llm_provider()
+        self.github_service_cls = github_service_cls
 
-        # Select LLM Provider based on config
-        if settings.DEFAULT_LLM_PROVIDER == "openai" and settings.OPENAI_API_KEY:
-            self.llm_provider = OpenAIProvider()
-        else:
-            self.llm_provider = OllamaProvider()
-
-    async def execute_pr_review(self, pull_request_id: str) -> Review:
-        start_time = time.time()
-        pr = await self.pr_repo.get_by_id(pull_request_id)
-        if not pr:
-            raise ValueError(f"PullRequest {pull_request_id} not found")
-
-        repo = await self.repo_repo.get_by_id(pr.repository_id)
-        if not repo:
-            raise ValueError(f"Repository {pr.repository_id} not found")
-
-        owner_user = await self.user_repo.get_by_id(repo.owner_id)
-        gh_token = owner_user.github_access_token if owner_user else None
-
-        # Create pending Review record
-        review = Review(
-            pull_request_id=pr.id,
-            status=ReviewStatus.IN_PROGRESS,
-            commit_sha=pr.head_sha,
-            ai_model_used=f"{settings.DEFAULT_LLM_PROVIDER}:{settings.OLLAMA_MODEL if settings.DEFAULT_LLM_PROVIDER == 'ollama' else settings.OPENAI_MODEL}",
-            risk_level=RiskLevel.LOW,
-        )
-        self.db.add(review)
-        await self.db.flush()
-
-        try:
-            # 1. Fetch raw diff from GitHub API
-            owner, repo_name = repo.full_name.split("/")
-            gh_service = GitHubService(access_token=gh_token)
-            
-            try:
-                diff_content = await gh_service.get_pull_request_diff(owner, repo_name, pr.github_pr_number)
-            except Exception as e:
-                diff_content = f"// Mock Diff fallback for PR #{pr.github_pr_number}\n+ def handle_request(data):\n+     eval(data)"
-
-            # 2. Run Static AST Security Scanner
-            static_security_findings = SecurityScannerService.scan_file_security(diff_content, "diff_files")
-
-            # 3. Construct LLM Prompt
-            user_prompt = build_pr_review_prompt(
-                pr_title=pr.title,
-                pr_description=pr.description or "",
-                diff_content=diff_content,
-                static_security_alerts=static_security_findings,
-            )
-
-            # 4. Call LLM Engine
-            logger.info("requesting_llm_code_review", pr_id=pr.id, model=review.ai_model_used)
-            raw_llm_response = await self.llm_provider.generate_completion(
-                prompt=user_prompt,
-                system_prompt=SYSTEM_CODE_REVIEW_PROMPT,
-                temperature=0.1,
-            )
-
-            # 5. Parse LLM JSON Response
-            try:
-                # Sanitize JSON from potential backtick code blocks
-                clean_json_str = raw_llm_response.strip()
-                if clean_json_str.startswith("```json"):
-                    clean_json_str = clean_json_str[7:]
-                if clean_json_str.endswith("```"):
-                    clean_json_str = clean_json_str[:-3]
-
-                review_data = json.loads(clean_json_str.strip())
-            except Exception:
-                # Fallback structured review if LLM raw output was non-JSON text
-                review_data = {
-                    "overall_score": 82.0,
-                    "security_score": 88.0,
-                    "performance_score": 85.0,
-                    "maintainability_score": 80.0,
-                    "technical_debt_hours": 1.0,
-                    "risk_level": "medium",
-                    "executive_summary": raw_llm_response[:1000],
-                    "breaking_changes": [],
-                    "inline_comments": [],
-                }
-
-            # Update Review Object
-            review.status = ReviewStatus.COMPLETED
-            review.overall_score = float(review_data.get("overall_score", 80.0))
-            review.security_score = float(review_data.get("security_score", 85.0))
-            review.performance_score = float(review_data.get("performance_score", 80.0))
-            review.maintainability_score = float(review_data.get("maintainability_score", 80.0))
-            review.technical_debt_hours = float(review_data.get("technical_debt_hours", 1.0))
-            review.risk_level = RiskLevel(review_data.get("risk_level", "low").lower())
-            review.executive_summary = review_data.get("executive_summary", "")
-            review.breaking_changes = review_data.get("breaking_changes", [])
-            review.execution_time_seconds = round(time.time() - start_time, 2)
-            review.completed_at = datetime.now(timezone.utc)
-
-            # Combine static security findings and LLM inline comments
-            all_inline_comments = static_security_findings + review_data.get("inline_comments", [])
-
-            for item in all_inline_comments:
-                cat_val = item.get("category", "bug").lower()
-                sev_val = item.get("severity", "medium").lower()
-
-                comment_entity = ReviewComment(
-                    review_id=review.id,
-                    file_path=item.get("file_path", "main.py"),
-                    line_number=item.get("line_number", 1),
-                    side=item.get("side", "RIGHT"),
-                    category=SuggestionCategory(cat_val) if cat_val in SuggestionCategory.__members__.values() else SuggestionCategory.BUG,
-                    severity=SuggestionSeverity(sev_val) if sev_val in SuggestionSeverity.__members__.values() else SuggestionSeverity.MEDIUM,
-                    title=item.get("title", "Code Review Suggestion"),
-                    comment_body=item.get("comment_body", item.get("title", "Review comment")),
-                    code_snippet=item.get("code_snippet"),
-                    suggested_fix=item.get("suggested_fix"),
-                )
-                self.db.add(comment_entity)
-
-                # Option to post inline comment directly to GitHub
-                if repo.post_inline_comments and gh_token:
-                    try:
-                        comment_body_text = f"**🤖 AI Review [{comment_entity.severity.value.upper()}]:** {comment_entity.title}\n\n{comment_entity.comment_body}"
-                        if comment_entity.suggested_fix:
-                            comment_body_text += f"\n\n```suggestion\n{comment_entity.suggested_fix}\n```"
-
-                        gh_comment = await gh_service.post_inline_pr_comment(
-                            owner=owner,
-                            repo=repo_name,
-                            pull_number=pr.github_pr_number,
-                            commit_id=pr.head_sha,
-                            path=comment_entity.file_path,
-                            line=comment_entity.line_number or 1,
-                            body=comment_body_text,
-                        )
-                        comment_entity.github_comment_id = gh_comment.get("id")
-                        comment_entity.is_posted_to_github = True
-                    except Exception as e:
-                        logger.warning("failed_posting_github_inline_comment", error=str(e))
-
-            await self.db.flush()
-            logger.info("llm_code_review_completed", review_id=review.id, score=review.overall_score)
+    async def run_review(self, review_id: str) -> Review:
+        review = await self._load_review(review_id)
+        if review is None:
+            raise ValueError(f"Review {review_id} not found")
+        if review.status in (ReviewStatus.COMPLETED, ReviewStatus.FAILED):
+            logger.info("review_already_finished", review_id=review_id, status=review.status.value)
             return review
 
-        except Exception as err:
+        pr: PullRequest = review.pull_request
+        repo: Repository = pr.repository
+        owner: User | None = repo.owner
+
+        review.status = ReviewStatus.IN_PROGRESS
+        review.ai_model_used = self.llm.model_id
+        await self.db.commit()
+
+        started = time.perf_counter()
+        log = logger.bind(review_id=review.id, pr_id=pr.id, repo=repo.full_name)
+        try:
+            await self._execute(review, pr, repo, owner, log)
+            review.status = ReviewStatus.COMPLETED
+            log.info("review_completed", score=review.overall_score, risk=review.risk_level.value)
+        except AppError as exc:
+            # Expected failures (GitHub/LLM unavailable, bad model output): record them for the user.
             review.status = ReviewStatus.FAILED
-            review.error_message = str(err)
-            await self.db.flush()
-            logger.error("llm_code_review_failed", pr_id=pr.id, error=str(err))
+            review.error_message = exc.detail[:2000]
+            log.warning("review_failed", error=exc.detail, error_type=type(exc).__name__)
+        except Exception:
+            review.status = ReviewStatus.FAILED
+            review.error_message = "Unexpected internal error while running the review"
+            log.exception("review_crashed")
             raise
+        finally:
+            review.execution_time_seconds = round(time.perf_counter() - started, 2)
+            review.completed_at = datetime.now(UTC)
+            await self.db.commit()
+        return review
+
+    async def _execute(self, review: Review, pr: PullRequest, repo: Repository, owner: User | None, log) -> None:
+        token = owner.github_access_token if owner else None
+        if not token:
+            raise AppError("The repository owner has not connected a GitHub account")
+
+        gh_owner, gh_repo = repo.full_name.split("/", 1)
+        github = self.github_service_cls(access_token=token)
+        diff_text = await github.get_pull_request_diff(gh_owner, gh_repo, pr.github_pr_number)
+        files = [f for f in parse_unified_diff(diff_text) if not f.is_binary]
+
+        # The PR list API omits change stats; fill them from the diff we already have.
+        pr.additions = sum(f.additions for f in files)
+        pr.deletions = sum(f.deletions for f in files)
+        pr.changed_files = len(files)
+
+        static_findings = SecurityScannerService.scan_diff(files)
+        prompt_diff, truncated = render_diff_for_prompt(files, settings.LLM_MAX_DIFF_CHARS)
+        if not prompt_diff.strip():
+            review.executive_summary = "This pull request contains no reviewable text changes."
+            review.risk_level = RiskLevel.LOW
+            return
+
+        log.info("llm_review_requested", model=self.llm.model_id, truncated=truncated)
+        raw = await self.llm.generate_completion(
+            prompt=build_pr_review_prompt(pr.title, pr.description or "", prompt_diff, static_findings, truncated),
+            system_prompt=SYSTEM_CODE_REVIEW_PROMPT,
+            temperature=0.1,
+            json_mode=True,
+        )
+        data = extract_json_object(raw)
+        if data is None:
+            raise LLMError("The AI model returned a response that was not valid JSON")
+
+        self._apply_scores(review, data)
+        comments = self._build_comments(review, static_findings, data.get("inline_comments"), files)
+        review.risk_level = self._resolve_risk(data.get("risk_level"), comments)
+        self.db.add_all(comments)
+
+        if repo.post_inline_comments:
+            await self._publish_to_github(github, gh_owner, gh_repo, pr, review, comments, files, log)
+
+    # ------------------------------------------------------------------------------------------
+    async def _load_review(self, review_id: str) -> Review | None:
+        result = await self.db.execute(
+            select(Review)
+            .options(
+                selectinload(Review.pull_request).selectinload(PullRequest.repository).selectinload(Repository.owner)
+            )
+            .where(Review.id == review_id)
+        )
+        return result.scalars().first()
+
+    @staticmethod
+    def _apply_scores(review: Review, data: dict[str, Any]) -> None:
+        review.overall_score = _clamp_score(data.get("overall_score"))
+        review.security_score = _clamp_score(data.get("security_score"))
+        review.performance_score = _clamp_score(data.get("performance_score"))
+        review.maintainability_score = _clamp_score(data.get("maintainability_score"))
+        try:
+            review.technical_debt_hours = round(max(0.0, float(data.get("technical_debt_hours") or 0)), 1)
+        except (TypeError, ValueError):
+            review.technical_debt_hours = None
+        summary = data.get("executive_summary")
+        review.executive_summary = str(summary)[:5000] if summary else None
+        breaking = data.get("breaking_changes")
+        review.breaking_changes = [str(b)[:500] for b in breaking if b][:20] if isinstance(breaking, list) else []
+
+    @staticmethod
+    def _build_comments(
+        review: Review,
+        static_findings: list[dict[str, Any]],
+        llm_comments: Any,
+        files: list[DiffFile],
+    ) -> list[ReviewComment]:
+        known_paths = {f.path for f in files}
+        items = list(static_findings)
+        if isinstance(llm_comments, list):
+            items.extend(c for c in llm_comments if isinstance(c, dict))
+
+        seen: set[tuple[str, int | None, str]] = set()
+        comments: list[ReviewComment] = []
+        for item in items:
+            path = str(item.get("file_path") or "").strip()
+            if path not in known_paths:
+                continue  # drop hallucinated file paths
+            try:
+                line = int(item["line_number"]) if item.get("line_number") is not None else None
+            except (TypeError, ValueError):
+                line = None
+            title = str(item.get("title") or "Review suggestion")[:255]
+            key = (path, line, title.lower())
+            if key in seen:
+                continue
+            seen.add(key)
+
+            body = str(item.get("comment_body") or title)
+            fix = item.get("suggested_fix")
+            comments.append(
+                ReviewComment(
+                    review_id=review.id,
+                    file_path=path[:512],
+                    line_number=line,
+                    side="RIGHT",
+                    category=_parse_enum(SuggestionCategory, item.get("category"), SuggestionCategory.BUG),
+                    severity=_parse_enum(SuggestionSeverity, item.get("severity"), SuggestionSeverity.MEDIUM),
+                    title=title,
+                    comment_body=body[:10_000],
+                    code_snippet=(str(item["code_snippet"])[:2000] if item.get("code_snippet") else None),
+                    suggested_fix=(str(fix)[:5000] if fix and str(fix).lower() != "null" else None),
+                    is_posted_to_github=False,
+                )
+            )
+            if len(comments) >= _MAX_COMMENTS:
+                break
+        return comments
+
+    @staticmethod
+    def _resolve_risk(llm_risk: Any, comments: list[ReviewComment]) -> RiskLevel:
+        risk = _parse_enum(RiskLevel, llm_risk, RiskLevel.LOW)
+        for comment in comments:
+            floor = _SEVERITY_TO_RISK.get(comment.severity)
+            if floor and _RISK_ORDER.index(floor) > _RISK_ORDER.index(risk):
+                risk = floor
+        return risk
+
+    @staticmethod
+    def _review_body(review: Review) -> str:
+        def fmt(v: float | None) -> str:
+            return "n/a" if v is None else f"{v:g}/100"
+
+        lines = [
+            "## 🤖 AI Code Review",
+            "",
+            f"**Risk:** `{review.risk_level.value}` · **Overall:** {fmt(review.overall_score)} · "
+            f"**Security:** {fmt(review.security_score)} · **Performance:** {fmt(review.performance_score)} · "
+            f"**Maintainability:** {fmt(review.maintainability_score)}",
+        ]
+        if review.executive_summary:
+            lines += ["", review.executive_summary]
+        if review.breaking_changes:
+            lines += ["", "**Potential breaking changes:**", *[f"- {b}" for b in review.breaking_changes]]
+        lines += ["", f"<sub>Generated by {review.ai_model_used}</sub>"]
+        return "\n".join(lines)
+
+    async def _publish_to_github(
+        self,
+        github: GitHubService,
+        owner: str,
+        repo: str,
+        pr: PullRequest,
+        review: Review,
+        comments: list[ReviewComment],
+        files: list[DiffFile],
+        log,
+    ) -> None:
+        commentable = {f.path: f.commentable_new_lines() for f in files}
+        anchored = [c for c in comments if c.line_number and c.line_number in commentable.get(c.file_path, set())]
+        anchored.sort(key=lambda c: list(SuggestionSeverity).index(c.severity))
+        anchored = anchored[:_MAX_GITHUB_COMMENTS]
+
+        def to_payload(c: ReviewComment) -> dict[str, Any]:
+            body = f"**[{c.severity.value.upper()}] {c.title}**\n\n{c.comment_body}"
+            if c.suggested_fix:
+                body += f"\n\n```suggestion\n{c.suggested_fix}\n```"
+            return {"path": c.file_path, "line": c.line_number, "side": "RIGHT", "body": body}
+
+        body = self._review_body(review)
+        try:
+            await github.create_review(
+                owner,
+                repo,
+                pr.github_pr_number,
+                commit_id=pr.head_sha,
+                body=body,
+                comments=[to_payload(c) for c in anchored],
+            )
+            for c in anchored:
+                c.is_posted_to_github = True
+        except GitHubAPIError as exc:
+            log.warning("github_inline_review_failed", error=exc.detail)
+            if not anchored:
+                return
+            # Most often a 422 because the PR moved on; fall back to a summary-only review.
+            try:
+                await github.create_review(owner, repo, pr.github_pr_number, commit_id=pr.head_sha, body=body)
+            except GitHubAPIError as exc2:
+                log.warning("github_summary_review_failed", error=exc2.detail)

@@ -1,49 +1,66 @@
-from fastapi import APIRouter, Request, Header, HTTPException, status, Depends
-from sqlalchemy.ext.asyncio import AsyncSession
-from app.core.database import get_db
+import json
+
+from fastapi import APIRouter, Header, HTTPException, Request, status
+
+from app.api.v1.endpoints.reviews import enqueue_review
 from app.core.config import settings
-from app.services.github_service import GitHubService
+from app.core.logging import logger
+from app.deps import DbSession
+from app.repositories.pr_repository import PullRequestRepository
 from app.repositories.repo_repository import RepositoryRepository
-from app.workers.tasks.sync_tasks import process_github_pull_request_event
+from app.services.github_service import GitHubService
+from app.services.pull_request_service import upsert_pull_request
 
 router = APIRouter()
 
+_REVIEW_ACTIONS = {"opened", "synchronize", "reopened", "ready_for_review"}
+_SYNC_ACTIONS = _REVIEW_ACTIONS | {"closed", "edited"}
 
-@router.post("/github")
+
+@router.post("/github", status_code=status.HTTP_202_ACCEPTED)
 async def github_webhook_receiver(
     request: Request,
+    db: DbSession,
     x_github_event: str = Header(..., alias="X-GitHub-Event"),
-    x_hub_signature_256: str = Header(None, alias="X-Hub-Signature-256"),
-    db: AsyncSession = Depends(get_db),
+    x_hub_signature_256: str | None = Header(None, alias="X-Hub-Signature-256"),
+    x_github_delivery: str | None = Header(None, alias="X-GitHub-Delivery"),
 ):
-    """Receive and validate incoming webhook events from GitHub."""
-    body_bytes = await request.body()
-    
-    # Verify HMAC Signature if secret configured
-    if settings.GITHUB_WEBHOOK_SECRET and settings.GITHUB_WEBHOOK_SECRET != "mock_github_webhook_secret":
-        is_valid = GitHubService.verify_webhook_signature(body_bytes, x_hub_signature_256, settings.GITHUB_WEBHOOK_SECRET)
-        if not is_valid:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid webhook signature")
+    """Receive GitHub webhooks. Every request must carry a valid HMAC-SHA256 signature."""
+    if not settings.GITHUB_WEBHOOK_SECRET:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "Webhooks are not configured on this server")
 
-    payload = await request.json()
+    body = await request.body()
+    if not GitHubService.verify_webhook_signature(body, x_hub_signature_256, settings.GITHUB_WEBHOOK_SECRET):
+        logger.warning("webhook_signature_invalid", delivery=x_github_delivery)
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid webhook signature")
 
-    if x_github_event == "pull_request":
-        action = payload.get("action")
-        pr_number = payload.get("number")
-        repo_data = payload.get("repository", {})
-        repo_full_name = repo_data.get("full_name")
+    if x_github_event == "ping":
+        return {"status": "pong"}
+    if x_github_event != "pull_request":
+        return {"status": "ignored", "event": x_github_event}
 
-        if action in ["opened", "synchronize", "reopened"] and repo_full_name and pr_number:
-            # Check if repository is registered in DB
-            repo_repo = RepositoryRepository(db)
-            db_repo = await repo_repo.get_by_full_name(repo_full_name)
-            if db_repo and db_repo.auto_review_enabled:
-                # Dispatch background task queue
-                process_github_pull_request_event.delay(
-                    repo_full_name=repo_full_name,
-                    pr_number=pr_number,
-                    action=action,
-                )
-                return {"status": "event_queued", "repo": repo_full_name, "pr_number": pr_number, "action": action}
+    try:
+        payload = json.loads(body)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Malformed JSON payload") from exc
 
-    return {"status": "event_received", "event": x_github_event}
+    action = payload.get("action")
+    gh_pr = payload.get("pull_request") or {}
+    full_name = (payload.get("repository") or {}).get("full_name")
+    if action not in _SYNC_ACTIONS or not gh_pr or not full_name:
+        return {"status": "ignored", "action": action}
+
+    repo = await RepositoryRepository(db).get_by_full_name(full_name)
+    if not repo:
+        return {"status": "ignored", "reason": "repository not connected"}
+
+    pr = await upsert_pull_request(PullRequestRepository(db), repo, gh_pr)
+    log = logger.bind(delivery=x_github_delivery, repo=full_name, pr_number=pr.github_pr_number, action=action)
+
+    if action in _REVIEW_ACTIONS and repo.auto_review_enabled and not gh_pr.get("draft"):
+        queued = await enqueue_review(db, pr)
+        log.info("webhook_review_queued", review_id=queued.review_id)
+        return {"status": "review_queued", "review_id": queued.review_id}
+
+    log.info("webhook_pr_synced")
+    return {"status": "synced", "pull_request_id": pr.id}

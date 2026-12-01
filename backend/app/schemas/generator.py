@@ -1,11 +1,18 @@
-from typing import Optional
+from typing import Literal
+
 from pydantic import BaseModel, Field
+
+from app.core.config import settings
+
+TestFramework = Literal["pytest", "unittest", "jest", "vitest", "junit", "go-test"]
+DocType = Literal["func_doc", "readme", "api_doc"]
+Language = Literal["python", "typescript", "javascript", "java", "go", "rust", "csharp", "cpp"]
 
 
 class TestGeneratorRequest(BaseModel):
-    code_snippet: str = Field(..., description="Code content to generate unit tests for")
-    framework: str = Field("pytest", description="Testing framework (pytest, jest, junit)")
-    language: str = Field("python", description="Programming language")
+    code_snippet: str = Field(..., min_length=1, max_length=settings.GENERATOR_MAX_INPUT_CHARS)
+    framework: TestFramework = "pytest"
+    language: Language = "python"
 
 
 class TestGeneratorResponse(BaseModel):
@@ -15,9 +22,9 @@ class TestGeneratorResponse(BaseModel):
 
 
 class DocGeneratorRequest(BaseModel):
-    code_snippet: str = Field(..., description="Code or file content to document")
-    doc_type: str = Field("func_doc", description="Documentation type (func_doc, readme, api_doc)")
-    language: str = Field("python", description="Programming language")
+    code_snippet: str = Field(..., min_length=1, max_length=settings.GENERATOR_MAX_INPUT_CHARS)
+    doc_type: DocType = "func_doc"
+    language: Language = "python"
 
 
 class DocGeneratorResponse(BaseModel):

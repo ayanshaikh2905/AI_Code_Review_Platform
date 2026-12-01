@@ -1,4 +1,3 @@
-import pytest
 from app.services.parser_service import ASTParserService
 
 
@@ -14,7 +13,7 @@ def add_numbers(a: int, b: int) -> int:
     metrics = ASTParserService.calculate_code_metrics(sample_code, "math_utils.py")
 
     assert metrics["file_path"] == "math_utils.py"
-    assert metrics["lines_of_code"] == 8
+    assert metrics["lines_of_code"] == 7  # splitlines() does not count the trailing newline
     assert metrics["comment_lines"] == 1
     assert metrics["cyclomatic_complexity"] >= 2.0
     assert metrics["maintainability_index"] > 50.0

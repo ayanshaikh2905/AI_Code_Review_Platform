@@ -1,16 +1,23 @@
 from abc import ABC, abstractmethod
-from typing import AsyncGenerator, Dict, Any, Optional
 
 
 class BaseLLMProvider(ABC):
-    """Abstract interface for Large Language Model Providers (Ollama, OpenAI, Anthropic)."""
+    """Interface every LLM backend implements."""
+
+    name: str
+    model: str
 
     @abstractmethod
-    async def generate_completion(self, prompt: str, system_prompt: Optional[str] = None, temperature: float = 0.2) -> str:
-        """Generate complete LLM response text synchronously."""
-        pass
+    async def generate_completion(
+        self,
+        prompt: str,
+        system_prompt: str | None = None,
+        temperature: float = 0.2,
+        json_mode: bool = False,
+    ) -> str:
+        """Return the full completion text. When json_mode is set, the provider should constrain
+        output to a single JSON object if the backend supports it. Raises LLMError on failure."""
 
-    @abstractmethod
-    async def generate_stream(self, prompt: str, system_prompt: Optional[str] = None, temperature: float = 0.2) -> AsyncGenerator[str, None]:
-        """Stream LLM response tokens as an async generator."""
-        pass
+    @property
+    def model_id(self) -> str:
+        return f"{self.name}:{self.model}"

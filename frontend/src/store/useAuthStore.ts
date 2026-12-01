@@ -1,34 +1,46 @@
 import { create } from 'zustand';
+import { createJSONStorage, persist } from 'zustand/middleware';
 
-interface UserProfile {
-  id: str;
-  email: str;
-  full_name?: str;
-  github_username?: str;
-  avatar_url?: str;
-  role: str;
+export interface UserProfile {
+  id: string;
+  email: string;
+  full_name?: string | null;
+  github_username?: string | null;
+  github_connected: boolean;
+  avatar_url?: string | null;
+  role: 'admin' | 'developer' | 'viewer';
 }
 
 interface AuthState {
   user: UserProfile | null;
-  isAuthenticated: boolean;
-  setAuth: (user: UserProfile, token: string, refreshToken: string) => void;
-  logout: () => void;
+  accessToken: string | null;
+  refreshToken: string | null;
+  setSession: (tokens: { access_token: string; refresh_token: string }, user?: UserProfile) => void;
+  setUser: (user: UserProfile) => void;
+  clear: () => void;
 }
 
-export const useAuthStore = create<AuthState>((set) => ({
-  user: JSON.parse(localStorage.getItem('user_profile') || 'null'),
-  isAuthenticated: !!localStorage.getItem('access_token'),
-  setAuth: (user, token, refreshToken) => {
-    localStorage.setItem('access_token', token);
-    localStorage.setItem('refresh_token', refreshToken);
-    localStorage.setItem('user_profile', JSON.stringify(user));
-    set({ user, isAuthenticated: true });
-  },
-  logout: () => {
-    localStorage.removeItem('access_token');
-    localStorage.removeItem('refresh_token');
-    localStorage.removeItem('user_profile');
-    set({ user: null, isAuthenticated: false });
-  },
-}));
+export const useAuthStore = create<AuthState>()(
+  persist(
+    (set) => ({
+      user: null,
+      accessToken: null,
+      refreshToken: null,
+      setSession: (tokens, user) =>
+        set((state) => ({
+          accessToken: tokens.access_token,
+          refreshToken: tokens.refresh_token,
+          user: user ?? state.user,
+        })),
+      setUser: (user) => set({ user }),
+      clear: () => set({ user: null, accessToken: null, refreshToken: null }),
+    }),
+    {
+      name: 'reviewiq-auth',
+      storage: createJSONStorage(() => localStorage),
+      version: 1,
+    },
+  ),
+);
+
+export const selectIsAuthenticated = (s: AuthState) => Boolean(s.accessToken);

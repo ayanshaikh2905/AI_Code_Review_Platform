@@ -1,81 +1,108 @@
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional, Union
-from jose import jwt, JWTError
-from passlib.context import CryptContext
+"""Password hashing and JWT helpers."""
+
+import hashlib
+import secrets
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal
+
+import bcrypt
+import jwt
+
 from app.core.config import settings
 
-# Cryptographic password context (bcrypt)
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+TokenType = Literal["access", "refresh"]
+
+# bcrypt only considers the first 72 bytes of input; we pre-validate length at the schema layer
+# and truncate defensively here so long passphrases never raise.
+_BCRYPT_MAX_BYTES = 72
 
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Verify password string against stored hash."""
-    return pwd_context.verify(plain_password, hashed_password)
+def _encode_password(password: str) -> bytes:
+    return password.encode("utf-8")[:_BCRYPT_MAX_BYTES]
 
 
 def get_password_hash(password: str) -> str:
-    """Compute bcrypt hash of raw password string."""
-    return pwd_context.hash(password)
+    """Return a bcrypt hash of the given password."""
+    return bcrypt.hashpw(_encode_password(password), bcrypt.gensalt()).decode("utf-8")
+
+
+def verify_password(plain_password: str, hashed_password: str) -> bool:
+    """Constant-time check of a password against a stored bcrypt hash."""
+    try:
+        return bcrypt.checkpw(_encode_password(plain_password), hashed_password.encode("utf-8"))
+    except ValueError:
+        return False
+
+
+# A pre-computed hash used to equalise timing when the user does not exist (mitigates user enumeration).
+DUMMY_PASSWORD_HASH = get_password_hash(secrets.token_urlsafe(16))
+
+
+def hash_token(token: str) -> str:
+    """SHA-256 digest used to store refresh tokens without keeping the raw value."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _create_token(
+    subject: str,
+    token_type: TokenType,
+    expires_delta: timedelta,
+    secret: str,
+    extra_claims: dict[str, Any] | None = None,
+) -> str:
+    now = datetime.now(UTC)
+    payload: dict[str, Any] = {
+        "sub": str(subject),
+        "type": token_type,
+        "iat": now,
+        "exp": now + expires_delta,
+        "jti": uuid.uuid4().hex,  # guarantees uniqueness even for tokens minted in the same second
+    }
+    if extra_claims:
+        payload.update(extra_claims)
+    return jwt.encode(payload, secret, algorithm=settings.ALGORITHM)
 
 
 def create_access_token(
-    subject: Union[str, Any], expires_delta: Optional[timedelta] = None, extra_claims: Optional[Dict[str, Any]] = None
+    subject: str, expires_delta: timedelta | None = None, extra_claims: dict[str, Any] | None = None
 ) -> str:
-    """Generate JWT Access Token with claims and expiration."""
-    if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
-    else:
-        expire = datetime.now(timezone.utc) + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    
-    to_encode = {
-        "exp": expire,
-        "sub": str(subject),
-        "type": "access",
-        "iat": datetime.now(timezone.utc),
-    }
-    if extra_claims:
-        to_encode.update(extra_claims)
-        
-    encoded_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
-    return encoded_jwt
+    return _create_token(
+        subject,
+        "access",
+        expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+        settings.SECRET_KEY,
+        extra_claims,
+    )
 
 
-def create_refresh_token(
-    subject: Union[str, Any], expires_delta: Optional[timedelta] = None
-) -> str:
-    """Generate JWT Refresh Token for persistent sessions."""
-    if expires_delta:
-        expire = datetime.now(timezone.utc) + expires_delta
-    else:
-        expire = datetime.now(timezone.utc) + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS)
-        
-    to_encode = {
-        "exp": expire,
-        "sub": str(subject),
-        "type": "refresh",
-        "iat": datetime.now(timezone.utc),
-    }
-    encoded_jwt = jwt.encode(to_encode, settings.REFRESH_SECRET_KEY, algorithm=settings.ALGORITHM)
-    return encoded_jwt
+def create_refresh_token(subject: str, expires_delta: timedelta | None = None) -> str:
+    return _create_token(
+        subject,
+        "refresh",
+        expires_delta or timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+        settings.REFRESH_SECRET_KEY,
+    )
 
 
-def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
-    """Decode and validate payload from Access JWT Token."""
+def _decode(token: str, secret: str, expected_type: TokenType) -> dict[str, Any] | None:
     try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        if payload.get("type") != "access":
-            return None
-        return payload
-    except JWTError:
+        payload = jwt.decode(
+            token,
+            secret,
+            algorithms=[settings.ALGORITHM],
+            options={"require": ["exp", "sub", "type"]},
+        )
+    except jwt.PyJWTError:
         return None
+    if payload.get("type") != expected_type:
+        return None
+    return payload
 
 
-def decode_refresh_token(token: str) -> Optional[Dict[str, Any]]:
-    """Decode and validate payload from Refresh JWT Token."""
-    try:
-        payload = jwt.decode(token, settings.REFRESH_SECRET_KEY, algorithms=[settings.ALGORITHM])
-        if payload.get("type") != "refresh":
-            return None
-        return payload
-    except JWTError:
-        return None
+def decode_access_token(token: str) -> dict[str, Any] | None:
+    return _decode(token, settings.SECRET_KEY, "access")
+
+
+def decode_refresh_token(token: str) -> dict[str, Any] | None:
+    return _decode(token, settings.REFRESH_SECRET_KEY, "refresh")

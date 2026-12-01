@@ -1,36 +1,36 @@
-from typing import AsyncGenerator
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from collections.abc import AsyncGenerator
+
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import NullPool
+
 from app.core.config import settings
 
 
-# Async SQLAlchemy Engine
-engine = create_async_engine(
-    settings.SQLALCHEMY_DATABASE_URI,
-    echo=settings.DEBUG,
-    future=True,
-    pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
-)
+def _engine_kwargs() -> dict:
+    kwargs: dict = {"echo": settings.DEBUG and settings.ENVIRONMENT == "development", "pool_pre_ping": True}
+    if not settings.SQLALCHEMY_DATABASE_URI.startswith("sqlite"):
+        kwargs.update(pool_size=settings.DB_POOL_SIZE, max_overflow=settings.DB_MAX_OVERFLOW)
+    return kwargs
 
-# Async Session Factory
+
+# Engine used by the API process (one long-lived event loop).
+engine: AsyncEngine = create_async_engine(settings.SQLALCHEMY_DATABASE_URI, **_engine_kwargs())
+
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
     class_=AsyncSession,
     expire_on_commit=False,
-    autocommit=False,
     autoflush=False,
 )
 
 
 class Base(DeclarativeBase):
-    """Base declarative class for all SQLAlchemy ORM models."""
-    pass
+    """Declarative base for all ORM models."""
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
-    """Dependency generator for producing asynchronous database sessions."""
+    """FastAPI dependency: one session per request, committed on success, rolled back on error."""
     async with AsyncSessionLocal() as session:
         try:
             yield session
@@ -38,5 +38,13 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         except Exception:
             await session.rollback()
             raise
-        finally:
-            await session.close()
+
+
+def create_worker_sessionmaker() -> tuple[AsyncEngine, async_sessionmaker[AsyncSession]]:
+    """Build a pool-less engine for Celery tasks.
+
+    Each task runs in its own short-lived event loop (asyncio.run); pooled asyncpg connections are
+    bound to the loop that created them, so sharing the API engine across loops would break.
+    """
+    worker_engine = create_async_engine(settings.SQLALCHEMY_DATABASE_URI, poolclass=NullPool)
+    return worker_engine, async_sessionmaker(bind=worker_engine, class_=AsyncSession, expire_on_commit=False)

@@ -1,146 +1,199 @@
-import React, { useState } from 'react';
-import { Sparkles, Code2, Copy, Check, FileText } from 'lucide-react';
-import { api } from '../services/api';
+import { useState } from 'react';
+import { Check, Copy, FileText, FlaskConical, Sparkles } from 'lucide-react';
+import { Button } from '../components/ui/Button';
+import { Badge, Card, CardHeader, PageHeader } from '../components/ui/primitives';
+import { useGenerateDocs, useGenerateTests } from '../services/queries';
+import type { DocType, Language, TestFramework } from '../services/types';
+import { cn } from '../lib/utils';
 
-export const GeneratorsPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'test' | 'doc'>('test');
-  const [codeSnippet, setCodeSnippet] = useState<string>('');
-  const [framework, setFramework] = useState<string>('pytest');
-  const [docType, setDocType] = useState<string>('func_doc');
-  const [output, setOutput] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(false);
-  const [copied, setCopied] = useState<boolean>(false);
+const MAX_CHARS = 20_000;
 
-  const handleGenerate = () => {
-    if (!codeSnippet.trim()) {
-      alert('Please paste code into the input area first.');
-      return;
-    }
-    setLoading(true);
-    if (activeTab === 'test') {
-      api.post('/generator/test', {
-        code_snippet: codeSnippet,
-        framework,
-        language: 'python',
-      })
-        .then((res) => setOutput(res.data.test_code))
-        .catch((err) => setOutput(`// Error generating tests: ${err.message || 'API call failed'}`))
-        .finally(() => setLoading(false));
-    } else {
-      api.post('/generator/doc', {
-        code_snippet: codeSnippet,
-        doc_type: docType,
-        language: 'python',
-      })
-        .then((res) => setOutput(res.data.documentation))
-        .catch((err) => setOutput(`// Error generating documentation: ${err.message || 'API call failed'}`))
-        .finally(() => setLoading(false));
-    }
+const FRAMEWORKS: { value: TestFramework; label: string; language: Language }[] = [
+  { value: 'pytest', label: 'pytest', language: 'python' },
+  { value: 'unittest', label: 'unittest', language: 'python' },
+  { value: 'jest', label: 'Jest', language: 'typescript' },
+  { value: 'vitest', label: 'Vitest', language: 'typescript' },
+  { value: 'junit', label: 'JUnit 5', language: 'java' },
+  { value: 'go-test', label: 'Go testing', language: 'go' },
+];
+
+const LANGUAGES: { value: Language; label: string }[] = [
+  { value: 'python', label: 'Python' },
+  { value: 'typescript', label: 'TypeScript' },
+  { value: 'javascript', label: 'JavaScript' },
+  { value: 'java', label: 'Java' },
+  { value: 'go', label: 'Go' },
+  { value: 'rust', label: 'Rust' },
+  { value: 'csharp', label: 'C#' },
+  { value: 'cpp', label: 'C++' },
+];
+
+const DOC_TYPES: { value: DocType; label: string }[] = [
+  { value: 'func_doc', label: 'Docstrings' },
+  { value: 'readme', label: 'README section' },
+  { value: 'api_doc', label: 'API reference' },
+];
+
+export default function GeneratorsPage() {
+  const [mode, setMode] = useState<'tests' | 'docs'>('tests');
+  const [code, setCode] = useState('');
+  const [framework, setFramework] = useState<TestFramework>('pytest');
+  const [language, setLanguage] = useState<Language>('python');
+  const [docType, setDocType] = useState<DocType>('func_doc');
+  const [copied, setCopied] = useState(false);
+
+  const tests = useGenerateTests();
+  const docs = useGenerateDocs();
+  const active = mode === 'tests' ? tests : docs;
+  const output = mode === 'tests' ? tests.data?.test_code : docs.data?.documentation;
+
+  const handleFramework = (value: TestFramework) => {
+    setFramework(value);
+    setLanguage(FRAMEWORKS.find((f) => f.value === value)!.language);
   };
 
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(output);
+  const generate = () => {
+    if (mode === 'tests') tests.mutate({ code_snippet: code, framework, language });
+    else docs.mutate({ code_snippet: code, doc_type: docType, language });
+  };
+
+  const copy = async () => {
+    if (!output) return;
+    await navigator.clipboard.writeText(output);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-100">AI Code Generators</h1>
-          <p className="text-xs text-slate-400 mt-1">Generate Pytest/Jest/JUnit test suites and docstrings automatically using LLMs.</p>
-        </div>
-
-        {/* Tab Switcher */}
-        <div className="flex items-center space-x-2 bg-slate-900 p-1 rounded-xl border border-slate-800">
-          <button
-            onClick={() => setActiveTab('test')}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold transition ${
-              activeTab === 'test' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Unit Test Generator
-          </button>
-          <button
-            onClick={() => setActiveTab('doc')}
-            className={`px-4 py-2 rounded-lg text-xs font-semibold transition ${
-              activeTab === 'doc' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            Doc Generator
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Code Input Card */}
-        <div className="glass-panel p-6 rounded-2xl space-y-4 border border-slate-800">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">Source Code Input</h3>
-            {activeTab === 'test' ? (
-              <select
-                value={framework}
-                onChange={(e) => setFramework(e.target.value)}
-                className="bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-lg px-2.5 py-1"
+    <div className="space-y-6">
+      <PageHeader
+        title="AI generators"
+        description="Generate unit tests or documentation for a snippet of code."
+        actions={
+          <div className="flex rounded-lg border border-border bg-surface p-1" role="tablist">
+            {(
+              [
+                ['tests', 'Unit tests', FlaskConical],
+                ['docs', 'Documentation', FileText],
+              ] as const
+            ).map(([key, label, Icon]) => (
+              <button
+                key={key}
+                role="tab"
+                aria-selected={mode === key}
+                onClick={() => setMode(key)}
+                className={cn(
+                  'flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                  mode === key ? 'bg-surface-raised text-foreground shadow-sm' : 'text-muted hover:text-foreground',
+                )}
               >
-                <option value="pytest">Pytest (Python)</option>
-                <option value="jest">Jest (TypeScript/JS)</option>
-                <option value="junit">JUnit (Java)</option>
-              </select>
-            ) : (
-              <select
-                value={docType}
-                onChange={(e) => setDocType(e.target.value)}
-                className="bg-slate-950 border border-slate-800 text-slate-300 text-xs rounded-lg px-2.5 py-1"
-              >
-                <option value="func_doc">Docstrings</option>
-                <option value="readme">README Section</option>
-                <option value="api_doc">API Specs</option>
-              </select>
-            )}
+                <Icon className="h-4 w-4" /> {label}
+              </button>
+            ))}
           </div>
+        }
+      />
 
-          <textarea
-            value={codeSnippet}
-            onChange={(e) => setCodeSnippet(e.target.value)}
-            rows={12}
-            className="w-full bg-slate-950 border border-slate-800 rounded-xl p-4 font-mono text-xs text-slate-200 focus:outline-none focus:border-indigo-500 transition"
-            placeholder="Paste your source code snippet here..."
-          />
-
-          <button
-            onClick={handleGenerate}
-            disabled={loading}
-            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs py-3 rounded-xl transition shadow-lg shadow-indigo-600/20 flex items-center justify-center space-x-2"
-          >
-            <Sparkles className="h-4 w-4" />
-            <span>{loading ? 'Generating Output...' : activeTab === 'test' ? 'Generate Unit Tests' : 'Generate Technical Documentation'}</span>
-          </button>
-        </div>
-
-        {/* AI Output Card */}
-        <div className="glass-panel p-6 rounded-2xl space-y-4 border border-slate-800 flex flex-col justify-between">
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">AI Generated Output</h3>
-              {output && (
-                <button
-                  onClick={copyToClipboard}
-                  className="flex items-center space-x-1 text-xs font-medium text-slate-400 hover:text-indigo-400 transition"
-                >
-                  {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                  <span>{copied ? 'Copied!' : 'Copy Code'}</span>
-                </button>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card className="flex flex-col">
+          <CardHeader title="Source code" description="Paste a function, class or module" />
+          <div className="flex flex-1 flex-col gap-4 p-5">
+            <div className="grid grid-cols-2 gap-3">
+              {mode === 'tests' ? (
+                <div>
+                  <label htmlFor="framework" className="label">
+                    Framework
+                  </label>
+                  <select id="framework" className="input" value={framework} onChange={(e) => handleFramework(e.target.value as TestFramework)}>
+                    {FRAMEWORKS.map((f) => (
+                      <option key={f.value} value={f.value}>
+                        {f.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="doc-type" className="label">
+                    Output
+                  </label>
+                  <select id="doc-type" className="input" value={docType} onChange={(e) => setDocType(e.target.value as DocType)}>
+                    {DOC_TYPES.map((d) => (
+                      <option key={d.value} value={d.value}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               )}
+              <div>
+                <label htmlFor="language" className="label">
+                  Language
+                </label>
+                <select id="language" className="input" value={language} onChange={(e) => setLanguage(e.target.value as Language)}>
+                  {LANGUAGES.map((l) => (
+                    <option key={l.value} value={l.value}>
+                      {l.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
+            <div className="flex flex-1 flex-col">
+              <textarea
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                rows={16}
+                spellCheck={false}
+                maxLength={MAX_CHARS}
+                aria-label="Source code"
+                className="input min-h-[18rem] flex-1 resize-y font-mono text-xs leading-relaxed"
+                placeholder={'def add(a: int, b: int) -> int:\n    return a + b'}
+              />
+              <p className="mt-1 text-right text-xs text-muted">
+                {code.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}
+              </p>
+            </div>
+            <Button size="lg" icon={<Sparkles className="h-4 w-4" />} loading={active.isPending} disabled={!code.trim()} onClick={generate}>
+              {mode === 'tests' ? 'Generate tests' : 'Generate documentation'}
+            </Button>
+          </div>
+        </Card>
 
-            <pre className="bg-slate-950 border border-slate-800 rounded-xl p-4 font-mono text-xs text-emerald-400 overflow-x-auto min-h-[300px] whitespace-pre-wrap">
-              {output || '// Generated AI output will appear here after clicking Generate...'}
+        <Card className="flex flex-col">
+          <CardHeader
+            title="Result"
+            description={active.isPending ? 'Generating — local models can take a minute…' : 'Review generated code before committing it'}
+            action={
+              output && (
+                <Button variant="ghost" size="sm" onClick={copy} icon={copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}>
+                  {copied ? 'Copied' : 'Copy'}
+                </Button>
+              )
+            }
+          />
+          <div className="flex flex-1 flex-col gap-3 p-5">
+            {mode === 'tests' && !!tests.data?.edge_cases_covered.length && (
+              <div className="flex flex-wrap gap-1.5">
+                {tests.data.edge_cases_covered.map((e) => (
+                  <Badge key={e} tone="primary" className="normal-case">
+                    {e}
+                  </Badge>
+                ))}
+              </div>
+            )}
+            <pre
+              className={cn(
+                'min-h-[18rem] flex-1 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-background p-4 font-mono text-xs leading-relaxed',
+                output ? 'text-slate-200' : 'text-muted',
+                active.isPending && 'animate-pulse',
+              )}
+            >
+              {output || 'Output will appear here.'}
             </pre>
           </div>
-        </div>
+        </Card>
       </div>
     </div>
   );
-};
+}

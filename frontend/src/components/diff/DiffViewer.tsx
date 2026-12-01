@@ -1,106 +1,125 @@
-import React, { useState } from 'react';
-import ReactDiffViewer, { DiffMethod } from 'react-diff-viewer-continued';
-import { AlertTriangle, CheckCircle2, ShieldAlert, Sparkles, Code2 } from 'lucide-react';
-import { ReviewComment } from '../../services/reviewService';
+import { Fragment, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, FileCode2, MessageSquareWarning } from 'lucide-react';
+import { parseUnifiedDiff, type DiffFile, type DiffLine } from '../../lib/diff';
+import { cn } from '../../lib/utils';
+import type { ReviewComment } from '../../services/types';
+import { CommentCard } from '../review/CommentCard';
 
 interface DiffViewerProps {
-  oldValue: string;
-  newValue: string;
+  diff: string;
   comments?: ReviewComment[];
-  splitView?: boolean;
 }
 
-export const DiffViewer: React.FC<DiffViewerProps> = ({
-  oldValue,
-  newValue,
-  comments = [],
-  splitView = false,
-}) => {
-  const [isSplit, setIsSplit] = useState(splitView);
+const MAX_LINES_EXPANDED = 400;
 
-  const getSeverityBadge = (severity: string) => {
-    switch (severity) {
-      case 'critical':
-        return 'bg-rose-500/20 text-rose-400 border-rose-500/40';
-      case 'high':
-        return 'bg-amber-500/20 text-amber-400 border-amber-500/40';
-      case 'medium':
-        return 'bg-yellow-500/20 text-yellow-400 border-yellow-500/40';
-      default:
-        return 'bg-indigo-500/20 text-indigo-400 border-indigo-500/40';
+export function DiffViewer({ diff, comments = [] }: DiffViewerProps) {
+  const files = useMemo(() => parseUnifiedDiff(diff), [diff]);
+
+  // file path -> new line number -> comments
+  const commentIndex = useMemo(() => {
+    const index = new Map<string, Map<number, ReviewComment[]>>();
+    for (const c of comments) {
+      if (!c.line_number) continue;
+      const byLine = index.get(c.file_path) ?? new Map<number, ReviewComment[]>();
+      byLine.set(c.line_number, [...(byLine.get(c.line_number) ?? []), c]);
+      index.set(c.file_path, byLine);
     }
-  };
+    return index;
+  }, [comments]);
+
+  if (files.length === 0) {
+    return <p className="px-5 py-10 text-center text-sm text-muted">This pull request has no textual changes.</p>;
+  }
 
   return (
-    <div className="space-y-4">
-      {/* Diff Toolbar */}
-      <div className="flex items-center justify-between bg-slate-900/90 border border-slate-800 p-3 rounded-xl">
-        <div className="flex items-center space-x-2">
-          <Code2 className="h-4 w-4 text-indigo-400" />
-          <span className="text-xs font-semibold text-slate-200">PR File Changes & Inline AI Comments</span>
-        </div>
-        <button
-          onClick={() => setIsSplit(!isSplit)}
-          className="text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-700 transition"
-        >
-          {isSplit ? 'Unified View' : 'Side-by-Side View'}
-        </button>
-      </div>
-
-      {/* Code Diff Display */}
-      <div className="rounded-xl overflow-hidden border border-slate-800 font-mono text-xs shadow-xl">
-        <ReactDiffViewer
-          oldValue={oldValue}
-          newValue={newValue}
-          splitView={isSplit}
-          useDarkTheme={true}
-          compareMethod={DiffMethod.WORDS}
-          styles={{
-            variables: {
-              dark: {
-                diffViewerBackground: '#0b0f19',
-                diffViewerColor: '#cbd5e1',
-                addedBackground: '#064e3b33',
-                addedColor: '#34d399',
-                removedBackground: '#88133733',
-                removedColor: '#f87171',
-                wordAddedBackground: '#065f46',
-                wordRemovedBackground: '#9f1239',
-                lineNumberColor: '#475569',
-              },
-            },
-          }}
-        />
-      </div>
-
-      {/* Inline AI Review Annotations */}
-      {comments.length > 0 && (
-        <div className="space-y-3 pt-2">
-          <h4 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">AI Review Suggestions ({comments.length})</h4>
-          {comments.map((comment) => (
-            <div key={comment.id} className="glass-card p-4 rounded-xl space-y-2 border border-slate-800">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2">
-                  <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${getSeverityBadge(comment.severity)}`}>
-                    {comment.severity}
-                  </span>
-                  <span className="text-xs font-semibold text-slate-200">{comment.title}</span>
-                </div>
-                <span className="text-[11px] text-slate-400 font-mono">{comment.file_path}:{comment.line_number}</span>
-              </div>
-
-              <p className="text-xs text-slate-300 leading-relaxed">{comment.comment_body}</p>
-
-              {comment.suggested_fix && (
-                <div className="mt-2 bg-slate-950 p-3 rounded-lg border border-slate-800 font-mono text-[11px] text-emerald-400 space-y-1">
-                  <div className="text-[10px] text-slate-500 font-semibold uppercase">Suggested Fix:</div>
-                  <pre className="overflow-x-auto">{comment.suggested_fix}</pre>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
+    <div className="space-y-3">
+      {files.map((file) => (
+        <DiffFileView key={file.path} file={file} comments={commentIndex.get(file.path)} />
+      ))}
     </div>
   );
-};
+}
+
+function DiffFileView({ file, comments }: { file: DiffFile; comments?: Map<number, ReviewComment[]> }) {
+  const commentCount = comments ? [...comments.values()].reduce((n, list) => n + list.length, 0) : 0;
+  const [open, setOpen] = useState(file.lines.length <= MAX_LINES_EXPANDED || commentCount > 0);
+
+  return (
+    <div className="overflow-hidden rounded-lg border border-border bg-background">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex w-full items-center gap-2 border-b border-border bg-surface px-3 py-2 text-left hover:bg-surface-raised"
+        aria-expanded={open}
+      >
+        {open ? <ChevronDown className="h-4 w-4 text-muted" /> : <ChevronRight className="h-4 w-4 text-muted" />}
+        <FileCode2 className="h-4 w-4 shrink-0 text-muted" />
+        <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{file.path}</span>
+        {commentCount > 0 && (
+          <span className="flex items-center gap-1 text-xs text-amber-300">
+            <MessageSquareWarning className="h-3.5 w-3.5" />
+            {commentCount}
+          </span>
+        )}
+        <span className="font-mono text-xs text-emerald-400">+{file.additions}</span>
+        <span className="font-mono text-xs text-rose-400">−{file.deletions}</span>
+      </button>
+
+      {open &&
+        (file.isBinary ? (
+          <p className="px-4 py-3 text-xs text-muted">Binary file not shown.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse font-mono text-xs leading-5">
+              <tbody>
+                {file.lines.map((line, i) => (
+                  <Fragment key={i}>
+                    <DiffRow line={line} />
+                    {line.newNo !== null && line.kind !== 'del' && comments?.get(line.newNo) && (
+                      <tr>
+                        <td colSpan={3} className="border-y border-border bg-surface/60 px-3 py-3">
+                          <div className="space-y-2 font-sans">
+                            {comments.get(line.newNo)!.map((c) => (
+                              <CommentCard key={c.id} comment={c} compact />
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+    </div>
+  );
+}
+
+function DiffRow({ line }: { line: DiffLine }) {
+  if (line.kind === 'hunk') {
+    return (
+      <tr className="bg-primary/5">
+        <td colSpan={3} className="select-none px-3 py-1 text-indigo-300/80">
+          {line.content}
+        </td>
+      </tr>
+    );
+  }
+  const styles = {
+    add: 'bg-emerald-500/10',
+    del: 'bg-rose-500/10',
+    context: '',
+  }[line.kind];
+  const marker = { add: '+', del: '−', context: ' ' }[line.kind];
+
+  return (
+    <tr className={styles}>
+      <td className="w-12 select-none border-r border-border/60 px-2 text-right text-slate-600">{line.oldNo ?? ''}</td>
+      <td className="w-12 select-none border-r border-border/60 px-2 text-right text-slate-600">{line.newNo ?? ''}</td>
+      <td className={cn('whitespace-pre px-3', line.kind === 'add' ? 'text-emerald-200' : line.kind === 'del' ? 'text-rose-200' : 'text-slate-300')}>
+        <span className="mr-2 select-none text-slate-500">{marker}</span>
+        {line.content}
+      </td>
+    </tr>
+  );
+}

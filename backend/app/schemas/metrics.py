@@ -1,4 +1,5 @@
-from typing import List, Dict, Any, Optional
+from datetime import date
+
 from pydantic import BaseModel
 
 
@@ -6,17 +7,25 @@ class MetricSummaryResponse(BaseModel):
     total_repositories: int
     total_pull_requests: int
     total_reviews: int
-    average_overall_score: float
-    average_security_score: float
-    average_performance_score: float
+    average_overall_score: float | None
+    average_security_score: float | None
+    average_performance_score: float | None
     total_technical_debt_hours: float
-    critical_vulnerabilities_count: int
+    critical_findings_count: int
 
 
-class FileHotspotResponse(BaseModel):
-    file_path: str
-    repository_name: str
-    lines_of_code: int
-    cyclomatic_complexity: float
-    maintainability_index: float
-    vulnerabilities: int
+class TrendPoint(BaseModel):
+    day: date
+    reviews: int
+    average_overall_score: float | None
+    average_security_score: float | None
+    technical_debt_hours: float
+
+
+class SystemInfoResponse(BaseModel):
+    version: str
+    environment: str
+    llm_provider: str
+    llm_model: str
+    github_oauth_enabled: bool
+    webhooks_enabled: bool

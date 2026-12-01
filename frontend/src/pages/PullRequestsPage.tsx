@@ -1,95 +1,141 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { prService, PullRequest } from '../services/prService';
-import { reviewService } from '../services/reviewService';
-import { GitPullRequest, RefreshCw, Sparkles, ArrowRight, Inbox } from 'lucide-react';
+import { useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ChevronRight, FolderGit2, GitBranch, GitPullRequest, RefreshCw } from 'lucide-react';
+import { Button } from '../components/ui/Button';
+import { Avatar, Card, EmptyState, ErrorState, PageHeader, Skeleton } from '../components/ui/primitives';
+import { PRStateBadge } from '../components/review/badges';
+import { useRepoPullRequests, useRepositories, useSyncPullRequests } from '../services/queries';
+import { toast } from '../store/useToastStore';
+import { formatRelativeTime, getErrorMessage } from '../lib/utils';
 
-export const PullRequestsPage: React.FC = () => {
-  const [prs, setPrs] = useState<PullRequest[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [searchParams] = useSearchParams();
-  const repoId = searchParams.get('repo');
-  const navigate = useNavigate();
+export default function PullRequestsPage() {
+  const [params, setParams] = useSearchParams();
+  const repos = useRepositories();
+  const repoId = params.get('repo');
 
+  // Default to the first connected repository so the page is never empty for no reason.
   useEffect(() => {
-    if (repoId) {
-      prService.getRepoPullRequests(repoId)
-        .then((data) => setPrs(data))
-        .catch(() => setPrs([]))
-        .finally(() => setLoading(false));
-    } else {
-      setPrs([]);
-      setLoading(false);
-    }
-  }, [repoId]);
+    if (!repoId && repos.data?.length) setParams({ repo: repos.data[0].id }, { replace: true });
+  }, [repoId, repos.data, setParams]);
 
-  const handleTriggerReview = (prId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    reviewService.triggerReview(prId).then(() => {
-      navigate(`/review/${prId}`);
+  const prs = useRepoPullRequests(repoId);
+  const sync = useSyncPullRequests();
+  const selectedRepo = repos.data?.find((r) => r.id === repoId);
+
+  const handleSync = () => {
+    if (!repoId) return;
+    sync.mutate(repoId, {
+      onSuccess: (data) => toast.success('Pull requests synced', `${data.length} pull requests from GitHub`),
     });
   };
 
-  return (
-    <div className="p-8 max-w-7xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-100">Pull Requests</h1>
-          <p className="text-xs text-slate-400 mt-1">Review active pull requests and trigger deep multi-file AI code quality analysis.</p>
-        </div>
+  if (!repos.isLoading && repos.data?.length === 0) {
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Pull requests" />
+        <Card>
+          <EmptyState
+            icon={<FolderGit2 className="h-5 w-5" />}
+            title="Connect a repository first"
+            description="Pull requests are synced from the repositories you connect."
+            action={
+              <Link to="/repositories">
+                <Button>Connect repository</Button>
+              </Link>
+            }
+          />
+        </Card>
       </div>
+    );
+  }
 
-      {/* PR Cards List */}
-      {prs.length > 0 ? (
-        <div className="space-y-4">
-          {prs.map((pr) => (
-            <div
-              key={pr.id}
-              onClick={() => navigate(`/review/${pr.id}`)}
-              className="glass-card p-5 rounded-2xl border border-slate-800 hover:border-indigo-500/40 cursor-pointer transition flex flex-col md:flex-row md:items-center justify-between gap-4"
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Pull requests"
+        description="Select a pull request to view its diff and AI review."
+        actions={
+          <>
+            <select
+              className="input h-9 w-auto min-w-[14rem] py-0"
+              value={repoId ?? ''}
+              onChange={(e) => setParams({ repo: e.target.value })}
+              aria-label="Repository"
+              disabled={repos.isLoading}
             >
-              <div className="flex items-start space-x-4">
-                <img src={pr.author_avatar_url || 'https://github.com/github.png'} alt="Author" className="h-9 w-9 rounded-full border border-slate-700 mt-1" />
-                <div className="space-y-1">
-                  <div className="flex items-center space-x-2">
-                    <span className="text-xs font-bold text-indigo-400">#{pr.github_pr_number}</span>
-                    <h3 className="font-semibold text-sm text-slate-100 hover:text-indigo-300 transition">{pr.title}</h3>
-                  </div>
-                  <p className="text-xs text-slate-400 line-clamp-1">{pr.description}</p>
-                  <div className="flex items-center space-x-3 text-[11px] text-slate-400 pt-1 font-mono">
-                    <span>author: {pr.author_github_username}</span>
-                    <span>•</span>
-                    <span className="text-emerald-400">+{pr.additions}</span>
-                    <span className="text-rose-400">-{pr.deletions}</span>
-                    <span>•</span>
-                    <span>{pr.head_branch} → {pr.base_branch}</span>
-                  </div>
+              {repos.data?.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.full_name}
+                </option>
+              ))}
+            </select>
+            <Button variant="secondary" icon={<RefreshCw className="h-4 w-4" />} loading={sync.isPending} onClick={handleSync} disabled={!repoId}>
+              Sync from GitHub
+            </Button>
+          </>
+        }
+      />
+
+      <Card className="overflow-hidden">
+        {prs.isLoading || repos.isLoading ? (
+          <div className="divide-y divide-border">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex items-center gap-4 p-4">
+                <Skeleton className="h-8 w-8 rounded-full" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-3 w-1/3" />
                 </div>
               </div>
-
-              <div className="flex items-center space-x-3 self-end md:self-center">
-                <button
-                  onClick={(e) => handleTriggerReview(pr.id, e)}
-                  className="flex items-center space-x-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition shadow-lg shadow-indigo-600/20"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Run AI Review</span>
-                </button>
-                <ArrowRight className="h-4 w-4 text-slate-500" />
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="glass-panel p-12 rounded-2xl border border-slate-800 flex flex-col items-center justify-center text-center space-y-4">
-          <Inbox className="h-12 w-12 text-slate-600" />
-          <div className="space-y-1">
-            <h3 className="text-base font-semibold text-slate-200">No Synced Pull Requests Found</h3>
-            <p className="text-xs text-slate-400 max-w-md">Connect a GitHub repository and click 'Sync Pull Requests' to fetch active PRs for review.</p>
+            ))}
           </div>
-        </div>
-      )}
+        ) : prs.isError ? (
+          <ErrorState message={getErrorMessage(prs.error)} onRetry={() => prs.refetch()} />
+        ) : !prs.data?.length ? (
+          <EmptyState
+            icon={<GitPullRequest className="h-5 w-5" />}
+            title="No pull requests synced"
+            description={`Fetch the latest pull requests for ${selectedRepo?.full_name ?? 'this repository'} from GitHub.`}
+            action={
+              <Button icon={<RefreshCw className="h-4 w-4" />} loading={sync.isPending} onClick={handleSync}>
+                Sync from GitHub
+              </Button>
+            }
+          />
+        ) : (
+          <ul className="divide-y divide-border">
+            {prs.data.map((pr) => (
+              <li key={pr.id}>
+                <Link to={`/review/${pr.id}`} className="group flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-surface-raised">
+                  <Avatar src={pr.author_avatar_url} name={pr.author_github_username} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-sm font-medium text-foreground group-hover:text-indigo-200">{pr.title}</span>
+                      <PRStateBadge state={pr.state} />
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                      <span>
+                        #{pr.github_pr_number} by {pr.author_github_username}
+                      </span>
+                      <span className="hidden items-center gap-1 font-mono sm:flex">
+                        <GitBranch className="h-3 w-3" />
+                        {pr.head_branch} → {pr.base_branch}
+                      </span>
+                      {pr.changed_files > 0 && (
+                        <span className="font-mono">
+                          <span className="text-emerald-400">+{pr.additions}</span> <span className="text-rose-400">−{pr.deletions}</span>
+                        </span>
+                      )}
+                      <span>updated {formatRelativeTime(pr.updated_at)}</span>
+                    </div>
+                  </div>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted group-hover:text-foreground" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
     </div>
   );
-};
+}

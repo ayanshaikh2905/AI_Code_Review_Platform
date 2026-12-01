@@ -302,3 +302,11 @@ def downgrade() -> None:
     op.drop_table('organization_members')
     op.drop_table('organizations')
     op.drop_table('users')
+
+    # PostgreSQL keeps ENUM types after their tables are dropped; remove them so upgrade works again.
+    bind = op.get_bind()
+    for enum_name in (
+        'notificationtype', 'notificationchannel', 'suggestionseverity', 'suggestioncategory',
+        'risklevel', 'reviewstatus', 'prstate', 'repostatus', 'orgmemberrole', 'userrole',
+    ):
+        sa.Enum(name=enum_name).drop(bind, checkfirst=True)

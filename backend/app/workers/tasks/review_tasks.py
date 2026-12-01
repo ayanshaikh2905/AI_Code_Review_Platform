@@ -1,25 +1,23 @@
 import asyncio
-from app.core.celery_app import celery_app
-from app.core.database import AsyncSessionLocal
-from app.core.logging import logger
+
 from app.ai_engine.analyzer import AICodeReviewAnalyzer
+from app.core.celery_app import celery_app
+from app.core.database import create_worker_sessionmaker
+from app.core.logging import logger
 
 
-@celery_app.task(name="app.workers.tasks.review_tasks.run_async_ai_code_review")
-def run_async_ai_code_review(pull_request_id: str):
-    """Celery async background task to run AI code review on target PR."""
-    logger.info("celery_run_ai_review_started", pull_request_id=pull_request_id)
-    
-    async def _execute():
-        async with AsyncSessionLocal() as session:
-            analyzer = AICodeReviewAnalyzer(session)
-            review = await analyzer.execute_pr_review(pull_request_id)
-            await session.commit()
-            return review.id
+async def _run_review(review_id: str) -> str:
+    engine, session_factory = create_worker_sessionmaker()
+    try:
+        async with session_factory() as session:
+            review = await AICodeReviewAnalyzer(session).run_review(review_id)
+            return review.status.value
+    finally:
+        await engine.dispose()
 
-    loop = asyncio.get_event_loop()
-    if loop.is_running():
-        task = loop.create_task(_execute())
-        return task
-    else:
-        return loop.run_until_complete(_execute())
+
+@celery_app.task(name="reviews.run_ai_code_review", ignore_result=False)
+def run_ai_code_review(review_id: str) -> str:
+    """Execute a queued AI review. The Review row must already exist with status=PENDING."""
+    logger.info("review_task_started", review_id=review_id)
+    return asyncio.run(_run_review(review_id))

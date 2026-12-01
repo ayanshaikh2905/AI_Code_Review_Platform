@@ -1,118 +1,224 @@
-import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
-import { reviewService, Review } from '../services/reviewService';
-import { prService, PullRequest } from '../services/prService';
+import { useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { AlertTriangle, ArrowLeft, ExternalLink, GitBranch, Inbox, ListChecks, RotateCw, Sparkles } from 'lucide-react';
+import { Button } from '../components/ui/Button';
+import { Alert, Card, CardHeader, EmptyState, ErrorState, Skeleton, Spinner } from '../components/ui/primitives';
 import { DiffViewer } from '../components/diff/DiffViewer';
-import { ShieldCheck, Cpu, AlertTriangle, Clock, Sparkles, CheckCircle2, FileText, Code2, Inbox } from 'lucide-react';
+import { CommentCard } from '../components/review/CommentCard';
+import { PRStateBadge, ReviewStatusBadge, RiskBadge } from '../components/review/badges';
+import { usePRReviews, usePullRequest, useTriggerReview } from '../services/queries';
+import type { Review, Severity } from '../services/types';
+import { cn, formatRelativeTime, formatScore, getErrorMessage, scoreTone, shortSha } from '../lib/utils';
 
-export const PRReviewPage: React.FC = () => {
-  const { prId } = useParams<{ prId: string }>();
-  const [pr, setPr] = useState<PullRequest | null>(null);
-  const [review, setReview] = useState<Review | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
+const SEVERITY_ORDER: Severity[] = ['critical', 'high', 'medium', 'low', 'info'];
+const toneText = { success: 'text-emerald-300', warning: 'text-amber-300', danger: 'text-rose-300', neutral: 'text-muted' };
 
-  useEffect(() => {
-    if (prId) {
-      prService.getPullRequestDetail(prId)
-        .then((data) => setPr(data))
-        .catch(() => setPr(null));
-
-      reviewService.getPRReviews(prId)
-        .then((reviews) => {
-          if (reviews.length > 0) setReview(reviews[0]);
-        })
-        .catch(() => setReview(null))
-        .finally(() => setLoading(false));
-    }
-  }, [prId]);
-
-  if (!pr && !loading) {
-    return (
-      <div className="p-8 max-w-7xl mx-auto">
-        <div className="glass-panel p-12 rounded-2xl border border-slate-800 flex flex-col items-center justify-center text-center space-y-4">
-          <Inbox className="h-12 w-12 text-slate-600" />
-          <h3 className="text-base font-semibold text-slate-200">Pull Request Not Found</h3>
-          <p className="text-xs text-slate-400">Select a valid pull request from your connected repositories to view AI code reviews.</p>
-        </div>
-      </div>
-    );
-  }
-
+function ScoreTile({ label, score }: { label: string; score: number | null | undefined }) {
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-8">
-      {/* Header Bar */}
-      <div className="glass-panel p-6 rounded-2xl border border-indigo-500/20 space-y-3">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center space-x-2 text-xs font-semibold text-indigo-400">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>AI Senior Engineer Review Scorecard</span>
-            </div>
-            <h1 className="text-xl font-bold text-slate-100 mt-1">#{pr?.github_pr_number}: {pr?.title}</h1>
-            <span className="text-xs text-slate-400 font-mono">commit {pr?.head_sha} • author @{pr?.author_github_username}</span>
-          </div>
-
-          {review && (
-            <div className="flex items-center space-x-3">
-              <span className="text-xs font-bold uppercase px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                Risk Level: {review.risk_level}
-              </span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Review Executive Summary & Scorecards */}
-      {review ? (
-        <>
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
-            <div className="glass-card p-5 rounded-2xl space-y-2 border border-slate-800 text-center">
-              <span className="text-xs text-slate-400 font-semibold">Overall Quality</span>
-              <div className="text-3xl font-bold text-slate-100">{review.overall_score}<span className="text-sm font-normal text-slate-400">/100</span></div>
-            </div>
-            <div className="glass-card p-5 rounded-2xl space-y-2 border border-slate-800 text-center">
-              <span className="text-xs text-slate-400 font-semibold">Security Score</span>
-              <div className="text-3xl font-bold text-emerald-400">{review.security_score}<span className="text-sm font-normal text-slate-400">/100</span></div>
-            </div>
-            <div className="glass-card p-5 rounded-2xl space-y-2 border border-slate-800 text-center">
-              <span className="text-xs text-slate-400 font-semibold">Performance Score</span>
-              <div className="text-3xl font-bold text-indigo-400">{review.performance_score}<span className="text-sm font-normal text-slate-400">/100</span></div>
-            </div>
-            <div className="glass-card p-5 rounded-2xl space-y-2 border border-slate-800 text-center">
-              <span className="text-xs text-slate-400 font-semibold">Tech Debt</span>
-              <div className="text-3xl font-bold text-amber-400">{review.technical_debt_hours}<span className="text-sm font-normal text-slate-400"> hrs</span></div>
-            </div>
-          </div>
-
-          {review.executive_summary && (
-            <div className="glass-panel p-6 rounded-2xl border border-slate-800 space-y-2">
-              <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center space-x-2">
-                <FileText className="h-4 w-4 text-indigo-400" />
-                <span>Executive Summary</span>
-              </h3>
-              <p className="text-xs text-slate-300 leading-relaxed">{review.executive_summary}</p>
-            </div>
-          )}
-
-          <DiffViewer
-            oldValue={pr?.diff_content || ''}
-            newValue={pr?.diff_content || ''}
-            comments={review.comments || []}
-          />
-        </>
-      ) : (
-        <div className="glass-panel p-8 rounded-2xl border border-slate-800 text-center space-y-3">
-          <p className="text-xs text-slate-300">No AI review analysis executed for this pull request yet.</p>
-          <button
-            onClick={() => {
-              if (prId) reviewService.triggerReview(prId).then(() => window.location.reload());
-            }}
-            className="bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs px-4 py-2 rounded-xl transition shadow-lg shadow-indigo-600/20"
-          >
-            Trigger Live AI Review Now
-          </button>
-        </div>
-      )}
+    <div className="rounded-lg border border-border bg-background/50 p-4">
+      <p className="text-xs text-muted">{label}</p>
+      <p className={cn('mt-1 text-2xl font-semibold tabular-nums', toneText[scoreTone(score)])}>
+        {formatScore(score)}
+        {score != null && <span className="ml-1 text-xs font-normal text-muted">/ 100</span>}
+      </p>
     </div>
   );
-};
+}
+
+export default function PRReviewPage() {
+  const { prId = '' } = useParams<{ prId: string }>();
+  const pr = usePullRequest(prId);
+  const reviews = usePRReviews(prId);
+  const trigger = useTriggerReview();
+  const [tab, setTab] = useState<'findings' | 'diff'>('findings');
+
+  const latest: Review | undefined = reviews.data?.[0];
+  const isRunning = latest?.status === 'pending' || latest?.status === 'in_progress';
+  const stale = latest && pr.data && latest.commit_sha !== pr.data.head_sha;
+
+  const sortedComments = useMemo(
+    () => [...(latest?.comments ?? [])].sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity)),
+    [latest],
+  );
+
+  if (pr.isError) {
+    return <ErrorState message={getErrorMessage(pr.error)} onRetry={() => pr.refetch()} />;
+  }
+
+  const runReview = () => trigger.mutate(prId);
+
+  return (
+    <div className="space-y-6">
+      <Link
+        to={pr.data ? `/pull-requests?repo=${pr.data.repository_id}` : '/pull-requests'}
+        className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" /> Pull requests
+      </Link>
+
+      {/* Header */}
+      {pr.isLoading ? (
+        <Skeleton className="h-24" />
+      ) : (
+        pr.data && (
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <PRStateBadge state={pr.data.state} />
+                {pr.data.repository_full_name && <span className="text-sm text-muted">{pr.data.repository_full_name}</span>}
+              </div>
+              <h1 className="mt-2 text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+                {pr.data.title} <span className="font-normal text-muted">#{pr.data.github_pr_number}</span>
+              </h1>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                <span>by {pr.data.author_github_username}</span>
+                <span className="flex items-center gap-1 font-mono">
+                  <GitBranch className="h-3 w-3" /> {pr.data.head_branch} → {pr.data.base_branch}
+                </span>
+                <span className="font-mono">{shortSha(pr.data.head_sha)}</span>
+                {pr.data.repository_full_name && (
+                  <a
+                    href={`https://github.com/${pr.data.repository_full_name}/pull/${pr.data.github_pr_number}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex items-center gap-1 hover:text-foreground"
+                  >
+                    View on GitHub <ExternalLink className="h-3 w-3" />
+                  </a>
+                )}
+              </div>
+            </div>
+            <Button
+              onClick={runReview}
+              loading={trigger.isPending}
+              disabled={isRunning}
+              icon={latest ? <RotateCw className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+            >
+              {isRunning ? 'Review running…' : latest ? 'Re-run review' : 'Run AI review'}
+            </Button>
+          </div>
+        )
+      )}
+
+      {/* Review summary */}
+      {reviews.isLoading ? (
+        <Skeleton className="h-48" />
+      ) : !latest ? (
+        <Card>
+          <EmptyState
+            icon={<Sparkles className="h-5 w-5" />}
+            title="Not reviewed yet"
+            description="Run an AI review to get quality scores, security findings and inline suggestions for this pull request."
+            action={
+              <Button onClick={runReview} loading={trigger.isPending}>
+                Run AI review
+              </Button>
+            }
+          />
+        </Card>
+      ) : isRunning ? (
+        <Card className="flex items-center gap-4 p-6">
+          <Spinner className="h-6 w-6 text-indigo-300" />
+          <div>
+            <p className="text-sm font-medium text-foreground">{latest.status === 'pending' ? 'Review queued' : 'Reviewing changes…'}</p>
+            <p className="text-sm text-muted">Fetching the diff, scanning for vulnerabilities and asking the AI reviewer. This page updates automatically.</p>
+          </div>
+        </Card>
+      ) : latest.status === 'failed' ? (
+        <Alert>
+          <p className="font-medium">The last review failed</p>
+          <p className="mt-0.5 opacity-90">{latest.error_message || 'Unknown error'}</p>
+        </Alert>
+      ) : (
+        <Card>
+          <CardHeader
+            title={
+              <span className="flex flex-wrap items-center gap-2">
+                Review summary <ReviewStatusBadge status={latest.status} /> <RiskBadge risk={latest.risk_level} />
+              </span>
+            }
+            description={
+              <>
+                {latest.ai_model_used} · {formatRelativeTime(latest.completed_at ?? latest.created_at)}
+                {latest.execution_time_seconds != null && ` · ${latest.execution_time_seconds.toFixed(1)}s`}
+                {' · commit '}
+                <span className="font-mono">{shortSha(latest.commit_sha)}</span>
+              </>
+            }
+          />
+          <div className="space-y-5 p-5">
+            {stale && (
+              <Alert tone="warning">New commits were pushed since this review. Re-run the review to analyse the latest changes.</Alert>
+            )}
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <ScoreTile label="Overall" score={latest.overall_score} />
+              <ScoreTile label="Security" score={latest.security_score} />
+              <ScoreTile label="Performance" score={latest.performance_score} />
+              <ScoreTile label="Maintainability" score={latest.maintainability_score} />
+            </div>
+            {latest.executive_summary && <p className="text-sm leading-relaxed text-slate-300">{latest.executive_summary}</p>}
+            {!!latest.breaking_changes?.length && (
+              <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-4">
+                <p className="flex items-center gap-2 text-sm font-medium text-amber-200">
+                  <AlertTriangle className="h-4 w-4" /> Potential breaking changes
+                </p>
+                <ul className="mt-2 list-disc space-y-1 pl-6 text-sm text-amber-100/80">
+                  {latest.breaking_changes.map((b) => (
+                    <li key={b}>{b}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        </Card>
+      )}
+
+      {/* Findings / diff */}
+      <div>
+        <div className="mb-3 flex items-center gap-1 border-b border-border" role="tablist">
+          {(
+            [
+              ['findings', `Findings${latest?.status === 'completed' ? ` (${sortedComments.length})` : ''}`, ListChecks],
+              ['diff', 'Files changed', GitBranch],
+            ] as const
+          ).map(([key, label, Icon]) => (
+            <button
+              key={key}
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={cn(
+                '-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium transition-colors',
+                tab === key ? 'border-primary text-foreground' : 'border-transparent text-muted hover:text-foreground',
+              )}
+            >
+              <Icon className="h-4 w-4" /> {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'findings' ? (
+          latest?.status !== 'completed' ? (
+            <p className="py-8 text-center text-sm text-muted">Findings appear here once a review completes.</p>
+          ) : sortedComments.length === 0 ? (
+            <Card>
+              <EmptyState icon={<Inbox className="h-5 w-5" />} title="No issues found" description="The reviewer didn't flag anything in this change." />
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {sortedComments.map((c) => (
+                <CommentCard key={c.id} comment={c} />
+              ))}
+            </div>
+          )
+        ) : pr.isLoading ? (
+          <Skeleton className="h-64" />
+        ) : pr.data?.diff_content ? (
+          <DiffViewer diff={pr.data.diff_content} comments={latest?.status === 'completed' ? latest.comments : []} />
+        ) : (
+          <Alert tone="warning">{pr.data?.diff_error || 'The diff is unavailable.'}</Alert>
+        )}
+      </div>
+    </div>
+  );
+}

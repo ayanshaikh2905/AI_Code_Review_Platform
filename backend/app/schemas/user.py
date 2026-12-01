@@ -1,18 +1,19 @@
 from datetime import datetime
-from typing import Optional
-from pydantic import BaseModel, EmailStr, ConfigDict
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
 from app.models.user import UserRole
 
 
 class UserCreate(BaseModel):
     email: EmailStr
-    password: str
-    full_name: Optional[str] = None
+    # bcrypt only uses the first 72 bytes; cap length so users aren't misled about entropy.
+    password: str = Field(..., min_length=8, max_length=72)
+    full_name: str | None = Field(default=None, max_length=255)
 
 
 class UserUpdate(BaseModel):
-    full_name: Optional[str] = None
-    avatar_url: Optional[str] = None
+    full_name: str | None = Field(default=None, max_length=255)
 
 
 class UserResponse(BaseModel):
@@ -20,10 +21,11 @@ class UserResponse(BaseModel):
 
     id: str
     email: EmailStr
-    full_name: Optional[str] = None
-    github_id: Optional[int] = None
-    github_username: Optional[str] = None
-    avatar_url: Optional[str] = None
+    full_name: str | None = None
+    github_id: int | None = None
+    github_username: str | None = None
+    github_connected: bool = False
+    avatar_url: str | None = None
     role: UserRole
     is_active: bool
     is_superuser: bool
