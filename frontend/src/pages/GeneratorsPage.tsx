@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Check, Copy, FileText, FlaskConical, Sparkles } from 'lucide-react';
+import { Check, Copy, FileText, FlaskConical, Play } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { AnimatePresence, motion } from 'framer-motion';
 import { InteractiveCard } from '../components/fx/InteractiveCard';
-import { Magnetic } from '../components/fx/Magnetic';
+import { Proximity } from '../components/fx/Proximity';
 import { Badge, CardHeader, PageHeader } from '../components/ui/primitives';
 import { useGenerateDocs, useGenerateTests } from '../services/queries';
 import type { DocType, Language, TestFramework } from '../services/types';
@@ -70,7 +70,7 @@ export default function GeneratorsPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="AI generators"
+        title="Generators"
         description="Generate unit tests or documentation for a snippet of code."
         actions={
           <div className="flex rounded-lg border border-border bg-surface p-1" role="tablist">
@@ -93,7 +93,7 @@ export default function GeneratorsPage() {
                 {mode === key && (
                   <motion.span
                     layoutId="generator-tab-pill"
-                    className="absolute inset-0 rounded-md bg-surface-raised shadow-sm ring-1 ring-inset ring-border"
+                    className="absolute inset-0 rounded-md bg-white/[0.08] ring-1 ring-inset ring-white/10"
                     transition={{ type: 'spring', stiffness: 460, damping: 36 }}
                   />
                 )}
@@ -164,11 +164,11 @@ export default function GeneratorsPage() {
                 {code.length.toLocaleString()} / {MAX_CHARS.toLocaleString()}
               </p>
             </div>
-            <Magnetic className="flex w-full" strength={0.1} radius={50}>
-              <Button size="lg" className="w-full" icon={<Sparkles className="h-4 w-4" />} loading={active.isPending} disabled={!code.trim()} onClick={generate}>
+            <Proximity className="flex w-full">
+              <Button size="lg" className="w-full" icon={<Play className="h-4 w-4" />} loading={active.isPending} disabled={!code.trim()} onClick={generate}>
                 {mode === 'tests' ? 'Generate tests' : 'Generate documentation'}
               </Button>
-            </Magnetic>
+            </Proximity>
           </div>
         </InteractiveCard>
 
@@ -199,8 +199,8 @@ export default function GeneratorsPage() {
             <AnimatePresence mode="wait" initial={false}>
             <motion.pre
               key={output ? `out-${output.length}` : active.isPending ? 'pending' : 'empty'}
-              initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.35 }}
               className={cn(

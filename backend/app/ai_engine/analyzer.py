@@ -238,7 +238,7 @@ class AICodeReviewAnalyzer:
             return "n/a" if v is None else f"{v:g}/100"
 
         lines = [
-            "## 🤖 AI Code Review",
+            "## AI Code Review",
             "",
             f"**Risk:** `{review.risk_level.value}` · **Overall:** {fmt(review.overall_score)} · "
             f"**Security:** {fmt(review.security_score)} · **Performance:** {fmt(review.performance_score)} · "

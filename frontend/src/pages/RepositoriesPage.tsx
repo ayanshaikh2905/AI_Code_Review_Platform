@@ -4,7 +4,7 @@ import { ArrowRight, Check, FolderGit2, Github, Lock, Plus, Search, Trash2, X } 
 import { Button } from '../components/ui/Button';
 import { AnimatePresence, motion } from 'framer-motion';
 import { InteractiveCard } from '../components/fx/InteractiveCard';
-import { Magnetic } from '../components/fx/Magnetic';
+import { Proximity } from '../components/fx/Proximity';
 import { Stagger, StaggerItem } from '../components/fx/motion';
 import { dialogMotion, overlayMotion } from '../components/fx/variants';
 import { Badge, EmptyState, ErrorState, PageHeader, Skeleton, Spinner, Switch } from '../components/ui/primitives';
@@ -30,11 +30,11 @@ export default function RepositoriesPage() {
         title="Repositories"
         description="Repositories connected for automated AI pull request review."
         actions={
-          <Magnetic>
+          <Proximity>
             <Button icon={<Plus className="h-4 w-4" />} onClick={() => setImportOpen(true)}>
               Connect repository
             </Button>
-          </Magnetic>
+          </Proximity>
         }
       />
 
@@ -53,9 +53,9 @@ export default function RepositoriesPage() {
             title="No repositories connected"
             description="Connect a GitHub repository to start reviewing its pull requests."
             action={
-              <Magnetic>
+              <Proximity>
                 <Button onClick={() => setImportOpen(true)}>Connect repository</Button>
-              </Magnetic>
+              </Proximity>
             }
           />
         </InteractiveCard>
@@ -84,10 +84,10 @@ function RepositoryCard({ repo }: { repo: Repository }) {
   };
 
   return (
-    <InteractiveCard tilt={2} className="flex h-full flex-col">
+    <InteractiveCard className="flex h-full flex-col">
       <div className="flex items-start justify-between gap-3 p-5">
         <div className="flex min-w-0 items-start gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-muted transition-all duration-300 group-hover/spot:border-primary/40 group-hover/spot:text-indigo-300">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-muted transition-all duration-300 group-hover/spot:border-neutral-500 group-hover/spot:text-foreground">
             <FolderGit2 className="h-4 w-4" />
           </div>
           <div className="min-w-0">
@@ -95,7 +95,7 @@ function RepositoryCard({ repo }: { repo: Repository }) {
               href={`https://github.com/${repo.full_name}`}
               target="_blank"
               rel="noreferrer"
-              className="flex items-center gap-1.5 truncate text-sm font-semibold text-foreground hover:text-indigo-300"
+              className="flex items-center gap-1.5 truncate text-sm font-semibold text-foreground underline-offset-4 hover:underline"
             >
               {repo.is_private && <Lock className="h-3 w-3 shrink-0 text-muted" aria-label="Private" />}
               <span className="truncate">{repo.full_name}</span>
@@ -134,7 +134,7 @@ function RepositoryCard({ repo }: { repo: Repository }) {
       <div className="mt-auto border-t border-border px-5 py-3">
         <Link
           to={`/pull-requests?repo=${repo.id}`}
-          className="group/link inline-flex items-center gap-1 text-sm font-medium text-indigo-300 hover:text-indigo-200"
+          className="group/link inline-flex items-center gap-1 text-sm font-medium text-neutral-300 hover:text-foreground"
         >
           View pull requests <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover/link:translate-x-1" />
         </Link>
@@ -157,7 +157,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
   }, [available.data, filter]);
 
   return (
-    <motion.div {...overlayMotion} className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+    <motion.div {...overlayMotion} className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4" onClick={onClose}>
       <motion.div
         {...dialogMotion}
         role="dialog"

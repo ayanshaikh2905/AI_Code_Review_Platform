@@ -6,18 +6,12 @@ import { Button } from '../components/ui/Button';
 import { EmptyState, ErrorState, PageHeader, Skeleton, CardHeader } from '../components/ui/primitives';
 import { AnimatedNumber } from '../components/fx/AnimatedNumber';
 import { InteractiveCard } from '../components/fx/InteractiveCard';
-import { Magnetic } from '../components/fx/Magnetic';
+import { Proximity } from '../components/fx/Proximity';
 import { Stagger, StaggerItem } from '../components/fx/motion';
 import { useDashboard, useTrends } from '../services/queries';
 import { cn, getErrorMessage, scoreTone } from '../lib/utils';
 
-const toneText = { success: 'text-emerald-300', warning: 'text-amber-300', danger: 'text-rose-300', neutral: 'text-foreground' };
-const toneIcon = {
-  success: 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/20',
-  warning: 'bg-amber-500/10 text-amber-300 ring-amber-500/20',
-  danger: 'bg-rose-500/10 text-rose-300 ring-rose-500/20',
-  neutral: 'bg-primary/10 text-indigo-300 ring-primary/20',
-};
+const toneDot = { success: 'bg-green-500', warning: 'bg-yellow-500', danger: 'bg-red-500', neutral: 'bg-neutral-600' };
 
 function StatCard({ label, value, decimals = 0, suffix, hint, icon, tone = 'neutral', loading }: {
   label: string;
@@ -26,22 +20,23 @@ function StatCard({ label, value, decimals = 0, suffix, hint, icon, tone = 'neut
   suffix?: string;
   hint?: ReactNode;
   icon: ReactNode;
-  tone?: keyof typeof toneText;
+  tone?: keyof typeof toneDot;
   loading?: boolean;
 }) {
   return (
     <StaggerItem>
-      <InteractiveCard tilt={6} className="h-full p-5">
+      <InteractiveCard tilt={10} className="h-full p-5">
         <div className="flex items-center justify-between text-muted">
-          <span className="text-xs font-medium">{label}</span>
-          <span className={cn('flex h-8 w-8 items-center justify-center rounded-lg ring-1 ring-inset transition-transform duration-300 group-hover/spot:scale-110 group-hover/spot:-rotate-6', toneIcon[tone])}>
-            {icon}
+          <span className="flex items-center gap-2 text-xs font-medium">
+            <span className={cn('h-1.5 w-1.5 rounded-full', toneDot[tone])} aria-hidden />
+            {label}
           </span>
+          <span className="text-neutral-500 transition-colors group-hover/spot:text-neutral-300">{icon}</span>
         </div>
         {loading ? (
           <Skeleton className="mt-3 h-8 w-20" />
         ) : (
-          <p className={cn('mt-2 text-3xl font-semibold tracking-tight', toneText[tone])}>
+          <p className="mt-2 text-3xl font-semibold tracking-tight text-foreground">
             {value == null ? '—' : <AnimatedNumber value={value} decimals={decimals} />}
             {suffix && value != null && <span className="ml-1 text-sm font-normal text-muted">{suffix}</span>}
           </p>
@@ -53,8 +48,8 @@ function StatCard({ label, value, decimals = 0, suffix, hint, icon, tone = 'neut
 }
 
 const tooltipStyle = {
-  contentStyle: { background: 'hsl(220 33% 11%)', border: '1px solid hsl(217 25% 17%)', borderRadius: 8, fontSize: 12 },
-  labelStyle: { color: '#cbd5e1' },
+  contentStyle: { background: 'hsl(0 0% 9%)', border: '1px solid hsl(0 0% 18%)', borderRadius: 8, fontSize: 12 },
+  labelStyle: { color: '#d4d4d4' },
 };
 
 const formatDay = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
@@ -125,9 +120,9 @@ export default function DashboardPage() {
             description="Connect a repository, sync its pull requests and run your first AI review to see trends here."
             action={
               <Link to={m?.total_repositories ? '/pull-requests' : '/repositories'}>
-                <Magnetic>
+                <Proximity>
                   <Button>{m?.total_repositories ? 'Review a pull request' : 'Connect a repository'}</Button>
-                </Magnetic>
+                </Proximity>
               </Link>
             }
           />
@@ -144,20 +139,20 @@ export default function DashboardPage() {
                   <AreaChart data={trends.data} margin={{ left: -20, right: 8, top: 8 }}>
                     <defs>
                       <linearGradient id="q" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#6366f1" stopOpacity={0.35} />
-                        <stop offset="100%" stopColor="#6366f1" stopOpacity={0} />
+                        <stop offset="0%" stopColor="#ededed" stopOpacity={0.18} />
+                        <stop offset="100%" stopColor="#ededed" stopOpacity={0} />
                       </linearGradient>
                       <linearGradient id="s" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#10b981" stopOpacity={0.3} />
-                        <stop offset="100%" stopColor="#10b981" stopOpacity={0} />
+                        <stop offset="0%" stopColor="#22c55e" stopOpacity={0.12} />
+                        <stop offset="100%" stopColor="#22c55e" stopOpacity={0} />
                       </linearGradient>
                     </defs>
-                    <CartesianGrid stroke="hsl(217 25% 17%)" vertical={false} />
-                    <XAxis dataKey="day" tickFormatter={formatDay} stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
-                    <YAxis domain={[0, 100]} stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
+                    <CartesianGrid stroke="hsl(0 0% 13%)" vertical={false} />
+                    <XAxis dataKey="day" tickFormatter={formatDay} stroke="#737373" fontSize={11} tickLine={false} axisLine={false} />
+                    <YAxis domain={[0, 100]} stroke="#737373" fontSize={11} tickLine={false} axisLine={false} />
                     <Tooltip {...tooltipStyle} labelFormatter={formatDay} />
-                    <Area type="monotone" dataKey="average_overall_score" name="Quality" stroke="#818cf8" fill="url(#q)" strokeWidth={2} connectNulls animationDuration={1200} animationEasing="ease-out" />
-                    <Area type="monotone" dataKey="average_security_score" name="Security" stroke="#34d399" fill="url(#s)" strokeWidth={2} connectNulls animationDuration={1200} animationEasing="ease-out" />
+                    <Area type="monotone" dataKey="average_overall_score" name="Quality" stroke="#ededed" fill="url(#q)" strokeWidth={2} connectNulls animationDuration={1200} animationEasing="ease-out" />
+                    <Area type="monotone" dataKey="average_security_score" name="Security" stroke="#22c55e" fill="url(#s)" strokeWidth={2} connectNulls animationDuration={1200} animationEasing="ease-out" />
                   </AreaChart>
                 </ResponsiveContainer>
               )}
@@ -171,11 +166,11 @@ export default function DashboardPage() {
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={trends.data} margin={{ left: -20, right: 8, top: 8 }}>
-                    <CartesianGrid stroke="hsl(217 25% 17%)" vertical={false} />
-                    <XAxis dataKey="day" tickFormatter={formatDay} stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
-                    <YAxis allowDecimals={false} stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
-                    <Tooltip {...tooltipStyle} labelFormatter={formatDay} cursor={{ fill: 'hsl(217 25% 17% / 0.4)' }} />
-                    <Bar dataKey="reviews" name="Reviews" fill="#6366f1" radius={[4, 4, 0, 0]} maxBarSize={28} animationDuration={900} />
+                    <CartesianGrid stroke="hsl(0 0% 13%)" vertical={false} />
+                    <XAxis dataKey="day" tickFormatter={formatDay} stroke="#737373" fontSize={11} tickLine={false} axisLine={false} />
+                    <YAxis allowDecimals={false} stroke="#737373" fontSize={11} tickLine={false} axisLine={false} />
+                    <Tooltip {...tooltipStyle} labelFormatter={formatDay} cursor={{ fill: 'hsl(0 0% 100% / 0.04)' }} />
+                    <Bar dataKey="reviews" name="Reviews" fill="#d4d4d4" radius={[3, 3, 0, 0]} maxBarSize={28} animationDuration={900} />
                   </BarChart>
                 </ResponsiveContainer>
               )}

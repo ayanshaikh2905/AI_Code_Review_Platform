@@ -1,4 +1,4 @@
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useRef, type ButtonHTMLAttributes, type PointerEvent, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
@@ -6,11 +6,10 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg';
 
 const variants: Record<Variant, string> = {
-  primary:
-    'bg-gradient-to-b from-indigo-500 to-indigo-600 text-primary-foreground shadow-md shadow-indigo-600/25 ring-1 ring-inset ring-white/10 hover:from-indigo-400 hover:to-indigo-600 hover:shadow-lg hover:shadow-indigo-500/30',
-  secondary: 'bg-surface-raised text-foreground border border-border hover:bg-border/60',
-  ghost: 'text-muted hover:text-foreground hover:bg-surface-raised',
-  danger: 'bg-rose-600/90 text-white hover:bg-rose-600',
+  primary: 'btn-light bg-primary text-primary-foreground hover:bg-white',
+  secondary: 'btn-dark bg-surface-raised text-foreground border border-border hover:border-neutral-600',
+  ghost: 'btn-dark text-muted hover:text-foreground hover:bg-surface-raised',
+  danger: 'btn-dark bg-red-600 text-white hover:bg-red-500',
 };
 
 const sizes: Record<Size, string> = {
@@ -26,23 +25,48 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: ReactNode;
 }
 
+/**
+ * Buttons react to the pointer without moving: a light tracks the cursor across the surface
+ * (CSS variables, no re-renders) and, inside <Proximity>, the outline brightens as it approaches.
+ */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = 'primary', size = 'md', loading = false, icon, children, disabled, type, ...props }, ref) => (
-    <button
-      ref={ref}
-      type={type ?? 'button'}
-      disabled={disabled || loading}
-      className={cn(
-        'inline-flex items-center justify-center whitespace-nowrap rounded-lg font-medium transition-[color,background-color,box-shadow,transform] duration-150 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50',
-        variants[variant],
-        sizes[size],
-        className,
-      )}
-      {...props}
-    >
-      {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : icon}
-      {children}
-    </button>
-  ),
+  (
+    { className, variant = 'primary', size = 'md', loading = false, icon, children, disabled, type, onPointerMove, ...props },
+    ref,
+  ) => {
+    const local = useRef<HTMLButtonElement | null>(null);
+
+    const handleMove = (e: PointerEvent<HTMLButtonElement>) => {
+      onPointerMove?.(e);
+      const el = local.current;
+      if (!el || e.pointerType !== 'mouse') return;
+      const rect = el.getBoundingClientRect();
+      el.style.setProperty('--bx', `${e.clientX - rect.left}px`);
+      el.style.setProperty('--by', `${e.clientY - rect.top}px`);
+    };
+
+    return (
+      <button
+        ref={(node) => {
+          local.current = node;
+          if (typeof ref === 'function') ref(node);
+          else if (ref) ref.current = node;
+        }}
+        type={type ?? 'button'}
+        disabled={disabled || loading}
+        onPointerMove={handleMove}
+        className={cn(
+          'btn-react inline-flex items-center justify-center whitespace-nowrap rounded-lg font-medium active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50',
+          variants[variant],
+          sizes[size],
+          className,
+        )}
+        {...props}
+      >
+        {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : icon}
+        {children}
+      </button>
+    );
+  },
 );
 Button.displayName = 'Button';

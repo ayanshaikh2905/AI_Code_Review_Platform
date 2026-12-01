@@ -2,9 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Github } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { AuroraBackground } from '../components/fx/AuroraBackground';
+import { DotGridBackground } from '../components/fx/DotGridBackground';
 import { InteractiveCard } from '../components/fx/InteractiveCard';
-import { Magnetic } from '../components/fx/Magnetic';
+import { Proximity } from '../components/fx/Proximity';
 import { riseItem, staggerContainer } from '../components/fx/variants';
 import { Button } from '../components/ui/Button';
 import { Alert } from '../components/ui/primitives';
@@ -101,7 +101,7 @@ export function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-12">
-      <AuroraBackground />
+      <DotGridBackground />
       <motion.div className="relative w-full max-w-sm" variants={staggerContainer} initial="hidden" animate="show">
         <motion.div variants={riseItem} className="mb-8 flex flex-col items-center text-center">
           <Logo />
@@ -112,7 +112,7 @@ export function LoginPage() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2 }}
-              className="text-gradient mt-6 text-2xl font-semibold tracking-tight"
+              className="mt-6 text-2xl font-semibold tracking-tight text-foreground"
             >
               {mode === 'signin' ? 'Welcome back' : 'Create your account'}
             </motion.h1>
@@ -121,12 +121,12 @@ export function LoginPage() {
         </motion.div>
 
         <motion.div variants={riseItem}>
-        <InteractiveCard tilt={4} className="space-y-5 bg-surface/80 p-6 shadow-2xl shadow-black/40 backdrop-blur-xl">
-          <Magnetic className="flex w-full" strength={0.12} radius={60}>
+        <InteractiveCard className="space-y-5 p-6 shadow-2xl shadow-black/60">
+          <Proximity className="flex w-full">
             <Button variant="secondary" className="w-full" size="lg" onClick={handleGitHub} loading={githubLoading} icon={<Github className="h-4 w-4" />}>
               Continue with GitHub
             </Button>
-          </Magnetic>
+          </Proximity>
 
           <div className="flex items-center gap-3 text-xs text-muted">
             <span className="h-px flex-1 bg-border" /> or with email <span className="h-px flex-1 bg-border" />
@@ -183,11 +183,11 @@ export function LoginPage() {
               />
               {mode === 'register' && <p className="mt-1 text-xs text-muted">At least 8 characters.</p>}
             </div>
-            <Magnetic className="flex w-full" strength={0.12} radius={60}>
+            <Proximity className="flex w-full">
               <Button type="submit" className="w-full" size="lg" loading={submitting}>
                 {mode === 'signin' ? 'Sign in' : 'Create account'}
               </Button>
-            </Magnetic>
+            </Proximity>
           </form>
         </InteractiveCard>
         </motion.div>
@@ -200,7 +200,7 @@ export function LoginPage() {
               setMode(mode === 'signin' ? 'register' : 'signin');
               setError(null);
             }}
-            className={cn('font-medium text-indigo-300 hover:text-indigo-200')}
+            className={cn('font-medium text-foreground underline-offset-4 hover:underline')}
           >
             {mode === 'signin' ? 'Create one' : 'Sign in'}
           </button>

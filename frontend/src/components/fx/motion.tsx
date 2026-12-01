@@ -30,16 +30,4 @@ export function PageTransition({ children }: { children: ReactNode }) {
   );
 }
 
-/** Gentle idle bob for decorative icons. */
-export function Float({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <motion.div
-      className={className}
-      animate={{ y: [0, -5, 0] }}
-      transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
-    >
-      {children}
-    </motion.div>
-  );
-}
 

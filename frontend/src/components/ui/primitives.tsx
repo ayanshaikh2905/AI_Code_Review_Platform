@@ -2,7 +2,6 @@ import type { HTMLAttributes, ReactNode } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { Button } from './Button';
-import { Float } from '../fx/motion';
 
 export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
   return <div className={cn('card', className)} {...props} />;
@@ -23,8 +22,8 @@ export function CardHeader({ title, description, action }: { title: ReactNode; d
 export type Tone = 'neutral' | 'primary' | 'success' | 'warning' | 'danger' | 'info';
 
 const toneClasses: Record<Tone, string> = {
-  neutral: 'bg-slate-500/10 text-slate-300 ring-slate-500/20',
-  primary: 'bg-primary/10 text-indigo-300 ring-primary/25',
+  neutral: 'bg-white/[0.04] text-neutral-300 ring-white/10',
+  primary: 'bg-white/[0.06] text-neutral-200 ring-white/15',
   success: 'bg-emerald-500/10 text-emerald-300 ring-emerald-500/25',
   warning: 'bg-amber-500/10 text-amber-300 ring-amber-500/25',
   danger: 'bg-rose-500/10 text-rose-300 ring-rose-500/25',
@@ -35,7 +34,7 @@ export function Badge({ tone = 'neutral', className, children }: { tone?: Tone; 
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-medium capitalize ring-1 ring-inset',
+        'inline-flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-medium capitalize ring-1 ring-inset',
         toneClasses[tone],
         className,
       )}
@@ -80,11 +79,9 @@ export function EmptyState({
 }) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}>
-      <Float className="mb-4">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-surface-raised text-muted shadow-lg shadow-indigo-950/40">
-          {icon}
-        </div>
-      </Float>
+      <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-lg border border-border bg-surface-raised text-muted">
+        {icon}
+      </div>
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       {description && <p className="mt-1 max-w-sm text-sm text-muted">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
@@ -179,7 +176,7 @@ export function Avatar({ src, name, className }: { src?: string | null; name: st
     <span
       aria-hidden
       className={cn(
-        'inline-flex h-8 w-8 items-center justify-center rounded-full bg-primary/20 text-xs font-semibold text-indigo-200 ring-1 ring-primary/30',
+        'inline-flex h-8 w-8 items-center justify-center rounded-full bg-neutral-800 text-xs font-semibold text-neutral-200 ring-1 ring-white/10',
         className,
       )}
     >

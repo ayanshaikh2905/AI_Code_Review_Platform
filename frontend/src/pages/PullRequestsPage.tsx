@@ -4,7 +4,7 @@ import { ChevronRight, FolderGit2, GitBranch, GitPullRequest, RefreshCw } from '
 import { Button } from '../components/ui/Button';
 import { motion } from 'framer-motion';
 import { InteractiveCard } from '../components/fx/InteractiveCard';
-import { Magnetic } from '../components/fx/Magnetic';
+import { Proximity } from '../components/fx/Proximity';
 import { Stagger, StaggerItem } from '../components/fx/motion';
 import { Avatar, EmptyState, ErrorState, PageHeader, Skeleton } from '../components/ui/primitives';
 import { PRStateBadge } from '../components/review/badges';
@@ -73,7 +73,7 @@ export default function PullRequestsPage() {
                 </option>
               ))}
             </select>
-            <Magnetic>
+            <Proximity>
               <Button
                 variant="secondary"
                 icon={
@@ -90,7 +90,7 @@ export default function PullRequestsPage() {
               >
                 {sync.isPending ? 'Syncing…' : 'Sync from GitHub'}
               </Button>
-            </Magnetic>
+            </Proximity>
           </>
         }
       />
@@ -127,11 +127,11 @@ export default function PullRequestsPage() {
               <StaggerItem as="li" key={pr.id}>
                 <Link to={`/review/${pr.id}`} className="group relative flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-surface-raised">
                   {/* Accent bar that grows in on hover */}
-                  <span className="absolute inset-y-2 left-0 w-0.5 origin-center scale-y-0 rounded-full bg-primary transition-transform duration-300 group-hover:scale-y-100" aria-hidden />
-                  <Avatar src={pr.author_avatar_url} name={pr.author_github_username} className="transition-transform duration-300 group-hover:scale-110" />
+                  <span className="absolute inset-y-2 left-0 w-0.5 origin-center scale-y-0 rounded-full bg-foreground transition-transform duration-300 group-hover:scale-y-100" aria-hidden />
+                  <Avatar src={pr.author_avatar_url} name={pr.author_github_username}  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-medium text-foreground group-hover:text-indigo-200">{pr.title}</span>
+                      <span className="truncate text-sm font-medium text-foreground">{pr.title}</span>
                       <PRStateBadge state={pr.state} />
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">

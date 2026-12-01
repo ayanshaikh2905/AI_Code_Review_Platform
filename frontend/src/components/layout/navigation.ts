@@ -1,4 +1,4 @@
-import { FolderGit2, GitPullRequest, LayoutDashboard, Settings, Sparkles, type LucideIcon } from 'lucide-react';
+import { FlaskConical, FolderGit2, GitPullRequest, LayoutDashboard, Settings, type LucideIcon } from 'lucide-react';
 
 export interface NavItem {
   label: string;
@@ -10,7 +10,7 @@ export const NAV_ITEMS: NavItem[] = [
   { label: 'Overview', path: '/', icon: LayoutDashboard },
   { label: 'Repositories', path: '/repositories', icon: FolderGit2 },
   { label: 'Pull requests', path: '/pull-requests', icon: GitPullRequest },
-  { label: 'AI generators', path: '/generators', icon: Sparkles },
+  { label: 'Generators', path: '/generators', icon: FlaskConical },
   { label: 'Settings', path: '/settings', icon: Settings },
 ];
 

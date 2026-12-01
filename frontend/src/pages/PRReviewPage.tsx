@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, ExternalLink, GitBranch, Inbox, ListChecks, RotateCw, Sparkles } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ExternalLink, GitBranch, Inbox, ListChecks, Play, RotateCw, ScanSearch } from 'lucide-react';
 import { Button } from '../components/ui/Button';
 import { motion } from 'framer-motion';
 import { InteractiveCard } from '../components/fx/InteractiveCard';
-import { Magnetic } from '../components/fx/Magnetic';
+import { Proximity } from '../components/fx/Proximity';
 import { ScoreRing } from '../components/fx/ScoreRing';
 import { Stagger, StaggerItem } from '../components/fx/motion';
 import { Alert, CardHeader, EmptyState, ErrorState, Skeleton, Spinner } from '../components/ui/primitives';
@@ -80,16 +80,16 @@ export default function PRReviewPage() {
                 )}
               </div>
             </div>
-            <Magnetic>
+            <Proximity>
               <Button
                 onClick={runReview}
                 loading={trigger.isPending}
                 disabled={isRunning}
-                icon={latest ? <RotateCw className="h-4 w-4" /> : <Sparkles className="h-4 w-4" />}
+                icon={latest ? <RotateCw className="h-4 w-4" /> : <Play className="h-4 w-4" />}
               >
                 {isRunning ? 'Review running…' : latest ? 'Re-run review' : 'Run AI review'}
               </Button>
-            </Magnetic>
+            </Proximity>
           </div>
         )
       )}
@@ -100,15 +100,15 @@ export default function PRReviewPage() {
       ) : !latest ? (
         <InteractiveCard>
           <EmptyState
-            icon={<Sparkles className="h-5 w-5" />}
+            icon={<ScanSearch className="h-5 w-5" />}
             title="Not reviewed yet"
             description="Run an AI review to get quality scores, security findings and inline suggestions for this pull request."
             action={
-              <Magnetic>
-                <Button onClick={runReview} loading={trigger.isPending} icon={<Sparkles className="h-4 w-4" />}>
+              <Proximity>
+                <Button onClick={runReview} loading={trigger.isPending} icon={<Play className="h-4 w-4" />}>
                   Run AI review
                 </Button>
-              </Magnetic>
+              </Proximity>
             }
           />
         </InteractiveCard>
@@ -116,11 +116,11 @@ export default function PRReviewPage() {
         <InteractiveCard className="relative flex items-center gap-4 overflow-hidden p-6">
           <motion.span
             aria-hidden
-            className="pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-indigo-500/15 to-transparent"
+            className="pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/[0.06] to-transparent"
             animate={{ x: ['-100%', '300%'] }}
             transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
           />
-          <Spinner className="h-6 w-6 text-indigo-300" />
+          <Spinner className="h-6 w-6 text-neutral-300" />
           <div>
             <p className="text-sm font-medium text-foreground">{latest.status === 'pending' ? 'Review queued' : 'Reviewing changes…'}</p>
             <p className="text-sm text-muted">Fetching the diff, scanning for vulnerabilities and asking the AI reviewer. This page updates automatically.</p>
@@ -198,7 +198,7 @@ export default function PRReviewPage() {
               {tab === key && (
                 <motion.span
                   layoutId="review-tab-underline"
-                  className="absolute inset-x-0 -bottom-px h-0.5 rounded-full bg-primary shadow-[0_0_12px] shadow-primary/60"
+                  className="absolute inset-x-0 -bottom-px h-0.5 bg-foreground"
                   transition={{ type: 'spring', stiffness: 500, damping: 38 }}
                 />
               )}

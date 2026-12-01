@@ -13,7 +13,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
     <>
       {/* Mobile backdrop */}
       <div
-        className={cn('fixed inset-0 z-40 bg-black/60 backdrop-blur-sm transition-opacity lg:hidden', open ? 'opacity-100' : 'pointer-events-none opacity-0')}
+        className={cn('fixed inset-0 z-40 bg-black/70 transition-opacity lg:hidden', open ? 'opacity-100' : 'pointer-events-none opacity-0')}
         onClick={onClose}
         aria-hidden
       />
@@ -41,7 +41,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
               className={({ isActive }) =>
                 cn(
                   'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  isActive ? 'text-indigo-100' : 'text-muted hover:text-foreground',
+                  isActive ? 'text-foreground' : 'text-muted hover:text-foreground',
                 )
               }
             >
@@ -51,14 +51,14 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
                   {isActive && (
                     <motion.span
                       layoutId="nav-active-pill"
-                      className="absolute inset-0 -z-0 rounded-lg bg-primary/15 ring-1 ring-inset ring-primary/25"
+                      className="absolute inset-0 -z-0 rounded-lg bg-white/[0.07] ring-1 ring-inset ring-white/10"
                       transition={{ type: 'spring', stiffness: 420, damping: 34 }}
                     />
                   )}
                   {!isActive && (
                     <span className="absolute inset-0 rounded-lg bg-surface-raised opacity-0 transition-opacity group-hover:opacity-100" />
                   )}
-                  <Icon className="relative h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-110" />
+                  <Icon className="relative h-4 w-4 shrink-0 transition-transform duration-200 " />
                   <span className="relative">{label}</span>
                 </>
               )}
@@ -69,10 +69,7 @@ export function Sidebar({ open, onClose }: { open: boolean; onClose: () => void 
         {system && (
           <div className="m-3 rounded-lg border border-border bg-background/60 p-3">
             <div className="flex items-center gap-2 text-xs font-medium text-foreground">
-              <span className="relative flex h-1.5 w-1.5" aria-hidden>
-                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
-                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              </span>
+              <span className="h-1.5 w-1.5 rounded-full bg-green-500" aria-hidden />
               AI engine
             </div>
             <p className="mt-1 truncate font-mono text-[11px] text-muted" title={`${system.llm_provider}:${system.llm_model}`}>

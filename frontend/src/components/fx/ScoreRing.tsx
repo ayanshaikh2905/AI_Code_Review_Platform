@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import { scoreTone } from '../../lib/utils';
 import { AnimatedNumber } from './AnimatedNumber';
 
-const toneStroke = { success: '#34d399', warning: '#fbbf24', danger: '#fb7185', neutral: '#475569' };
+const toneStroke = { success: '#22c55e', warning: '#eab308', danger: '#ef4444', neutral: '#525252' };
 
 /** Circular gauge that sweeps to `score` (0–100) and counts up in the middle. */
 export function ScoreRing({ score, label, size = 88 }: { score: number | null | undefined; label: string; size?: number }) {
@@ -16,7 +16,7 @@ export function ScoreRing({ score, label, size = 88 }: { score: number | null | 
     <div className="flex flex-col items-center gap-2">
       <div className="relative" style={{ width: size, height: size }}>
         <svg width={size} height={size} className="-rotate-90" aria-hidden>
-          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="hsl(217 25% 17%)" strokeWidth={stroke} />
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="hsl(0 0% 15%)" strokeWidth={stroke} />
           <motion.circle
             cx={size / 2}
             cy={size / 2}
@@ -30,7 +30,6 @@ export function ScoreRing({ score, label, size = 88 }: { score: number | null | 
             whileInView={{ strokeDashoffset: circumference * (1 - pct) }}
             viewport={{ once: true }}
             transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1], delay: 0.1 }}
-            style={{ filter: `drop-shadow(0 0 6px ${color}55)` }}
           />
         </svg>
         <div className="absolute inset-0 flex items-center justify-center">

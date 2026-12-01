@@ -23,7 +23,7 @@ export function CursorGlow() {
       // Exponential easing gives a soft, trailing follow.
       x += (targetX - x) * 0.12;
       y += (targetY - y) * 0.12;
-      el.style.transform = `translate3d(${x - 300}px, ${y - 300}px, 0)`;
+      el.style.transform = `translate3d(${x - 400}px, ${y - 400}px, 0)`;
       if (Math.abs(targetX - x) > 0.5 || Math.abs(targetY - y) > 0.5) frame = requestAnimationFrame(tick);
       else frame = 0;
     };
@@ -51,8 +51,8 @@ export function CursorGlow() {
     <div
       ref={ref}
       aria-hidden
-      className="pointer-events-none fixed left-0 top-0 z-0 h-[600px] w-[600px] rounded-full opacity-0 transition-opacity duration-500"
-      style={{ background: 'radial-gradient(circle, rgba(99,102,241,0.09) 0%, rgba(99,102,241,0.04) 35%, transparent 70%)' }}
+      className="pointer-events-none fixed left-0 top-0 z-0 h-[800px] w-[800px] rounded-full opacity-0 transition-opacity duration-500"
+      style={{ background: 'radial-gradient(circle, rgba(255,255,255,0.075) 0%, rgba(255,255,255,0.03) 30%, transparent 65%)' }}
     />
   );
 }

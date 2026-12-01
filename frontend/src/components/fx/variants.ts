@@ -9,8 +9,8 @@ export const staggerContainer: Variants = {
 };
 
 export const riseItem: Variants = {
-  hidden: { opacity: 0, y: 12, filter: 'blur(4px)' },
-  show: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.45, ease: EASE_OUT } },
+  hidden: { opacity: 0, y: 10 },
+  show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: EASE_OUT } },
 };
 
 export const overlayMotion = {

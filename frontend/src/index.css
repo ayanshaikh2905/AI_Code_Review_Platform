@@ -2,18 +2,19 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Neutral, near-monochrome palette. Colour is reserved for meaning (scores, severity, status). */
 @layer base {
   :root {
     color-scheme: dark;
-    --background: 222 47% 5%;
-    --surface: 222 40% 8%;
-    --surface-raised: 220 33% 11%;
-    --border: 217 25% 17%;
-    --foreground: 210 40% 96%;
-    --muted: 215 16% 62%;
-    --primary: 239 84% 67%;
-    --primary-foreground: 0 0% 100%;
-    --radius: 0.75rem;
+    --background: 0 0% 4%;
+    --surface: 0 0% 7%;
+    --surface-raised: 0 0% 10%;
+    --border: 0 0% 15%;
+    --foreground: 0 0% 93%;
+    --muted: 0 0% 56%;
+    --primary: 0 0% 96%;
+    --primary-foreground: 0 0% 4%;
+    --radius: 0.625rem;
   }
 
   html,
@@ -28,11 +29,11 @@
   }
 
   :focus-visible {
-    @apply outline-none ring-2 ring-primary/70 ring-offset-2 ring-offset-background;
+    @apply outline-none ring-2 ring-white/60 ring-offset-2 ring-offset-background;
   }
 
   ::selection {
-    @apply bg-primary/40 text-white;
+    @apply bg-white/20 text-white;
   }
 }
 
@@ -42,11 +43,11 @@
   }
 
   .input {
-    @apply w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-slate-500 transition-colors focus:border-primary/70 focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:opacity-60;
+    @apply w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-neutral-600 transition-colors focus:border-neutral-500 focus:outline-none focus:ring-2 focus:ring-white/10 disabled:opacity-60;
   }
 
   .label {
-    @apply mb-1.5 block text-xs font-medium text-slate-300;
+    @apply mb-1.5 block text-xs font-medium text-neutral-300;
   }
 }
 
@@ -66,20 +67,11 @@
   border-radius: 4px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-
 /* ------------------------------------------------------------------------------------------
- * Motion & pointer effects. Everything here is disabled for prefers-reduced-motion (see bottom).
+ * Pointer effects. Variables are written from JS; all motion is disabled for reduced-motion.
  * ---------------------------------------------------------------------------------------- */
 
-/* Spotlight card: a glow and a brighter border ring follow --spot-x/--spot-y (set from JS). */
+/* Spotlight card: a light and a bright border ring follow --spot-x/--spot-y. */
 .spotlight::before,
 .spotlight::after {
   content: '';
@@ -88,15 +80,15 @@
   border-radius: inherit;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 300ms ease;
+  transition: opacity 250ms ease;
 }
 .spotlight::before {
   z-index: -1;
-  background: radial-gradient(420px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(99, 102, 241, 0.12), transparent 45%);
+  background: radial-gradient(520px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(255, 255, 255, 0.075), transparent 45%);
 }
 .spotlight::after {
   padding: 1px;
-  background: radial-gradient(260px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(129, 140, 248, 0.65), transparent 60%);
+  background: radial-gradient(300px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(255, 255, 255, 0.55), transparent 65%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
@@ -104,6 +96,45 @@
 .spotlight:hover::before,
 .spotlight:hover::after {
   opacity: 1;
+}
+
+/*
+ * Reactive buttons (never move):
+ *  - --prox (0..1, from <Proximity>) brightens the outline and halo as the cursor approaches.
+ *  - --bx/--by track the cursor on hover; a light follows it across the surface.
+ */
+.btn-react {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / calc(var(--prox, 0) * 0.6)),
+    0 0 calc(var(--prox, 0) * 32px) rgb(255 255 255 / calc(var(--prox, 0) * 0.16));
+  transition:
+    box-shadow 120ms linear,
+    background-color 150ms ease,
+    color 150ms ease,
+    transform 120ms ease;
+}
+.btn-react::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.btn-react:hover::before {
+  opacity: 1;
+}
+/* Light buttons: the surface dims except where the cursor is. */
+.btn-light::before {
+  background: radial-gradient(160px circle at var(--bx, 50%) var(--by, 50%), transparent 0%, rgba(0, 0, 0, 0.14) 100%);
+}
+/* Dark buttons: a soft light follows the cursor. */
+.btn-dark::before {
+  background: radial-gradient(140px circle at var(--bx, 50%) var(--by, 50%), rgba(255, 255, 255, 0.16), transparent 70%);
 }
 
 /* Shimmer skeleton */
@@ -116,7 +147,7 @@
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, rgba(148, 163, 184, 0.08), transparent);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.05), transparent);
   animation: shimmer 1.6s infinite;
 }
 @keyframes shimmer {
@@ -125,78 +156,22 @@
   }
 }
 
-/* Aurora blobs */
-.aurora-blob {
-  position: absolute;
-  border-radius: 9999px;
-  filter: blur(90px);
-  animation: aurora-drift 18s ease-in-out infinite alternate;
-  will-change: transform;
-}
-.animation-delay-2 {
-  animation-delay: -6s;
-}
-.animation-delay-4 {
-  animation-delay: -12s;
-}
-@keyframes aurora-drift {
-  0% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(8%, 6%, 0) scale(1.12);
-  }
-  100% {
-    transform: translate3d(-6%, 10%, 0) scale(0.95);
-  }
-}
-
-/* Dot grid; the bright layer is masked to a circle around the cursor. */
+/* Dot grid; the bright layer is revealed in a circle around the cursor. */
 .dot-grid {
-  background-image: radial-gradient(rgba(148, 163, 184, 0.35) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.16) 1px, transparent 1px);
   background-size: 22px 22px;
 }
 .dot-grid-bright {
-  background-image: radial-gradient(rgba(165, 180, 252, 0.95) 1.2px, transparent 1.2px);
-  -webkit-mask-image: radial-gradient(180px circle at var(--mx) var(--my), #000 0%, transparent 100%);
-  mask-image: radial-gradient(180px circle at var(--mx) var(--my), #000 0%, transparent 100%);
-}
-
-/* Logo sheen sweep */
-.logo-sheen {
-  position: relative;
-  overflow: hidden;
-}
-.logo-sheen::after {
-  content: '';
-  position: absolute;
-  inset: -50%;
-  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.45) 50%, transparent 60%);
-  transform: translateX(-100%);
-  animation: sheen 5s ease-in-out infinite;
-}
-@keyframes sheen {
-  0%,
-  70% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(100%);
-  }
-}
-
-/* Gradient text used on hero headings */
-.text-gradient {
-  background: linear-gradient(120deg, #e0e7ff 0%, #a5b4fc 45%, #c4b5fd 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.95) 1.4px, transparent 1.4px);
+  -webkit-mask-image: radial-gradient(260px circle at var(--mx) var(--my), #000 0%, transparent 100%);
+  mask-image: radial-gradient(260px circle at var(--mx) var(--my), #000 0%, transparent 100%);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .aurora-blob,
-  .shimmer::after,
-  .logo-sheen::after {
-    animation: none !important;
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

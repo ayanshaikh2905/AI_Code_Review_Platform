@@ -98,8 +98,8 @@ function DiffFileView({ file, comments }: { file: DiffFile; comments?: Map<numbe
 function DiffRow({ line }: { line: DiffLine }) {
   if (line.kind === 'hunk') {
     return (
-      <tr className="bg-primary/5">
-        <td colSpan={3} className="select-none px-3 py-1 text-indigo-300/80">
+      <tr className="bg-white/[0.03]">
+        <td colSpan={3} className="select-none px-3 py-1 text-neutral-500">
           {line.content}
         </td>
       </tr>
