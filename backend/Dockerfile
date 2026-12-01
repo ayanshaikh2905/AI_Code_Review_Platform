@@ -33,6 +33,9 @@ RUN pip install --no-index --find-links=/wheels /wheels/* && rm -rf /wheels
 COPY --chown=app:app . .
 RUN chmod +x docker-entrypoint.sh
 
+# Fail the build (not the deploy) if a runtime dependency is missing from requirements.txt.
+RUN python -c "import app.main"
+
 USER app
 EXPOSE 8000
 

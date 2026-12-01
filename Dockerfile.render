@@ -42,6 +42,9 @@ COPY --chown=app:app backend/ ./
 COPY --from=frontend --chown=app:app /frontend/dist ./static
 RUN chmod +x docker-entrypoint.sh
 
+# Fail the build (not the deploy) if a runtime dependency is missing from requirements.txt.
+RUN python -c "import app.main"
+
 USER app
 EXPOSE 10000
 
